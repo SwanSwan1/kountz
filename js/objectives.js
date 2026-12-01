@@ -268,6 +268,19 @@ const Objectives = (() => {
   }
 
   /**
+   * Retourne les valeurs courantes des réglages d'une routine (valeur choisie ou défaut).
+   * @returns {object} { [key]: number }
+   */
+  function getRoutineSettings(obj) {
+    const settings = {};
+    (obj.adjustables || []).forEach(adj => {
+      const chosen = obj.settings ? obj.settings[adj.key] : undefined;
+      settings[adj.key] = chosen !== undefined ? chosen : adj.default;
+    });
+    return settings;
+  }
+
+  /**
    * Résout les paramètres d'une routine multi-segments en appliquant la progression.
    * La progression (longHoldSeconds) ajuste le maintien du premier segment 'contract'
    * (les contractions longues).
@@ -277,6 +290,16 @@ const Objectives = (() => {
     // Clone profond léger des segments pour ne pas muter l'objectif stocké
     const segments = (obj.segments || []).map(s => ({ ...s }));
     let progressionNote = null;
+
+    // Réglages utilisateur : chaque segment peut lier un de ses champs à un réglage de l'objectif
+    const settings = getRoutineSettings(obj);
+    segments.forEach(seg => {
+      if (!seg.adjust) return;
+      Object.keys(seg.adjust).forEach(field => {
+        const value = settings[seg.adjust[field]];
+        if (value !== undefined) seg[field] = value;
+      });
+    });
 
     if (obj.progressionRules && obj.progressionRules.length > 0 && obj.startDate) {
       const startDate = new Date(obj.startDate);
@@ -478,6 +501,7 @@ const Objectives = (() => {
     getProgress,
     getTimedParams,
     getRoutineParams,
+    getRoutineSettings,
     getOrCreateTodaySession,
     getOrCreateTimedSession,
     getOrCreateRoutineSession,

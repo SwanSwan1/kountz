@@ -408,6 +408,60 @@ const Store = (() => {
 
   // --- Presets d'exercices minutés ---
 
+  /**
+   * Construit les segments de la routine prescrite (Mains libres × 5 séries, puis Le gorille).
+   * Les champs `adjust` renvoient à un réglage de l'objectif (voir `adjustables` du preset).
+   */
+  function buildPrescriptionSegments() {
+    const segments = [];
+    const series = 5;
+    for (let i = 1; i <= series; i++) {
+      segments.push({
+        kind: 'contract',
+        label: `Mains libres · série ${i}/${series}`,
+        reps: 10,
+        holdSeconds: 2,
+        releaseSeconds: 2,
+        releaseLabel: 'POUSSEZ',
+        holdInstruction: 'Rentrez pénis et testicules, comme pour vous retenir d\'uriner',
+        releaseInstruction: 'Poussez comme pour forcer à aller aux toilettes',
+        // Consigne complète dictée avant la première série seulement
+        voiceIntro: i === 1
+          ? 'Mains libres, série 1 sur 5. Contractez deux secondes, comme pour faire rentrer le pénis et les testicules à l\'intérieur du corps, ou pour vous retenir d\'uriner. Puis poussez deux secondes, comme pour forcer à aller aux toilettes.'
+          : undefined,
+        adjust: { reps: 'mlReps' }
+      });
+      const last = i === series;
+      segments.push({
+        kind: 'contract',
+        label: `Contraction prolongée · série ${i}/${series}`,
+        reps: 1,
+        holdSeconds: 5,
+        releaseSeconds: 30,
+        holdLabel: 'TENEZ',
+        releaseLabel: last ? 'INSTALLEZ-VOUS' : 'REPOS',
+        holdInstruction: 'Contraction prolongée',
+        voiceIntro: '',
+        holdVoice: 'Contraction prolongée, tenez',
+        releaseInstruction: last
+          ? 'Asseyez-vous, pieds à plat, genoux à angle droit, poings fermés entre les genoux'
+          : 'Reposez-vous avant la série suivante'
+      });
+    }
+    segments.push({
+      kind: 'contract',
+      label: 'Le gorille',
+      reps: 5,
+      holdSeconds: 10,
+      releaseSeconds: 10,
+      holdLabel: 'SERREZ',
+      holdInstruction: 'Serrez les genoux sur vos poings, contractez jusqu\'au pubis sans dépasser le nombril',
+      releaseInstruction: 'Relâchez complètement',
+      adjust: { holdSeconds: 'gorilleHold' }
+    });
+    return segments;
+  }
+
   const PRESETS = [
     {
       id: 'perinee-base',
@@ -511,6 +565,36 @@ const Store = (() => {
         'Arrêtez ou réduisez si douleur, tension pelvienne, gêne urinaire ou gêne à l\'éjaculation',
         'N\'augmentez pas le maintien si le relâchement devient difficile',
         'Résultats réalistes : 2-3 sem. → meilleure conscience du muscle ; 6-8 sem. → premiers effets sur le contrôle ; 8-12 sem. → période où juger sérieusement ; 3-6 mois → vrai gain de force et de stabilité'
+      ]
+    },
+    {
+      id: 'perinee-prescription',
+      name: 'Périnée - Prescription',
+      description: 'Séance prescrite : Mains libres (5 séries de contractions-poussées) puis Le gorille (5 × 10 s). 5 jours/semaine pendant 6 à 8 semaines.',
+      icon: '🩺',
+      type: 'routine',
+      setsPerDay: 1,
+      restMinutes: 0,
+      durationDays: 56,
+      // Réglages modifiables par l'utilisateur (paliers « si c'est facile » de la prescription)
+      adjustables: [
+        { key: 'mlReps', label: 'Mains libres : contractions-poussées par série', options: [10, 15, 20], unit: '', default: 10 },
+        { key: 'gorilleHold', label: 'Le gorille : durée de la tension', options: [10, 15, 20, 30], unit: ' s', default: 10 }
+      ],
+      segments: buildPrescriptionSegments(),
+      progressionRules: [],
+      tips: [
+        'Rythme : 5 jours par semaine (4 à 7 fois), 5 à 10 minutes par jour, pendant 6 à 8 semaines',
+        'Préparation : prenez un quart d\'heure au calme, sans être pressé ni stressé, sûr de ne pas être dérangé, en tenue souple',
+        'Mains libres : debout, assis ou allongé sur le dos — changez de position d\'un jour à l\'autre',
+        'Mains libres : contractez comme pour faire rentrer le pénis et les testicules à l\'intérieur du corps, pour faire bouger le pénis sans les mains, ou pour vous retenir d\'uriner ; puis poussez comme pour forcer à aller aux toilettes',
+        'Mains libres : si vous y arrivez facilement, passez à des séries de 15 ou 20 contractions-poussées (réglage dans « Modifier »)',
+        'Le gorille : assis, pieds à plat, genoux à angle droit, les deux poings fermés entre les genoux. Serrez progressivement : la contraction part de la face interne des cuisses, gagne toute la zone génitale jusqu\'au pubis, sans aller au-dessus du nombril',
+        'Le gorille : l\'important est de sentir toute la zone du sexe contractée, tendue',
+        'Le gorille : si c\'est facile, passez à des tensions de 15 s, puis 20 s, puis 30 s (réglage dans « Modifier »). Le but : sentir qu\'on est allé au bout, sans que ce soit ni trop facile ni impossible à finir',
+        'Contrôle périnée (uniquement en urinant, 2 fois par jour maximum) — 1) assis, dos plutôt droit, commencez par une petite poussée puis laissez couler en étant le plus relâché possible',
+        'Contrôle périnée — 2) après quelques secondes, contractez pour arrêter ou ralentir le jet : 2 à 3 secondes suffisent, ne prolongez pas',
+        'Contrôle périnée — 3) poussez de nouveau pour finir d\'uriner ; vous pouvez contracter et pousser autant que nécessaire pour vider le reste'
       ]
     }
   ];

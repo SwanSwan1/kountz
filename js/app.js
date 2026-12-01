@@ -3,7 +3,7 @@
  * Gère la navigation (SPA), les événements et la logique principale
  */
 
-const APP_VERSION = '2.4';
+const APP_VERSION = '2.6';
 const PUSH_SERVER = 'https://kountz-push.swanny-l.workers.dev';
 const VAPID_PUBLIC_KEY = 'BLAl55h_79ERizIMq14zWxhuZCu3Iw3hyISKGkX9sWeSU7uSzWAJ40qNFFgXyIsiOnIv7xZfy0d53LkdDZJQJTQ';
 
@@ -30,6 +30,7 @@ const App = (() => {
     if (timedState && timedState.intervalId) {
       clearInterval(timedState.intervalId);
     }
+    if (timedState) Voice.cancel();
     timedState = null;
   }
 
@@ -40,6 +41,7 @@ const App = (() => {
     if (routineState && routineState.intervalId) {
       clearInterval(routineState.intervalId);
     }
+    if (routineState) Voice.cancel();
     routineState = null;
   }
 
@@ -352,6 +354,8 @@ const App = (() => {
         name: preset.name,
         type: 'routine',
         segments: (preset.segments || []).map(s => ({ ...s })),
+        adjustables: (preset.adjustables || []).map(a => ({ ...a })),
+        settings: {},
         setsPerDay: preset.setsPerDay || 1,
         restMinutes: preset.restMinutes || 0,
         durationDays: preset.durationDays || null,
@@ -568,11 +572,25 @@ const App = (() => {
       navigator.vibrate(150);
     }
 
+    const voiceCheckbox = document.getElementById('timedVoice');
+    if (voiceCheckbox) Voice.setEnabled(voiceCheckbox.checked);
+    speakTimedPhase();
+
     // Premier affichage immédiat
     UI.updateTimedExerciseDisplay(timedState);
 
     // Démarre le tick à 100ms
     timedState.intervalId = setInterval(() => timedTick(), 100);
+  }
+
+  /**
+   * Dicte la phase courante de l'exercice minuté (phases de 2 s ou plus uniquement)
+   */
+  function speakTimedPhase() {
+    const hold = timedState.phase === 'hold';
+    const total = hold ? timedState.holdTotal : timedState.releaseTotal;
+    if (total < 20) return;
+    Voice.speak(hold ? 'Contractez' : 'Relâchez');
   }
 
   /**
@@ -587,6 +605,7 @@ const App = (() => {
       if (timedState.phase === 'hold') {
         timedState.phase = 'release';
         timedState.countdown = timedState.releaseTotal;
+        speakTimedPhase();
         // Double vibration = relâchez
         if (timedVibrationEnabled && 'vibrate' in navigator) {
           navigator.vibrate([80, 60, 80]);
@@ -599,10 +618,12 @@ const App = (() => {
             navigator.vibrate([200, 100, 200, 100, 200]);
           }
           completeTimedSet(timedObjectiveId);
+          Voice.speak('Série terminée.');
           return;
         }
         timedState.phase = 'hold';
         timedState.countdown = timedState.holdTotal;
+        speakTimedPhase();
         // Simple vibration = contractez
         if (timedVibrationEnabled && 'vibrate' in navigator) {
           navigator.vibrate(150);
@@ -628,6 +649,7 @@ const App = (() => {
     if (!timedState) return;
 
     timedState.paused = !timedState.paused;
+    if (timedState.paused) Voice.cancel();
 
     const phaseEl = document.getElementById('timedPhase');
     const pauseBtn = document.getElementById('timedPauseBtn');
@@ -735,6 +757,62 @@ const App = (() => {
   }
 
   /**
+   * Texte dicté à l'entrée d'un segment (consigne complète, ou simple nom de l'étape)
+   */
+  function routineIntroText(seg) {
+    if (seg.voiceIntro !== undefined) return seg.voiceIntro;
+    const label = Voice.toSpoken(seg.label);
+    if (seg.kind === 'breathe' && seg.instruction) return `${label}. ${seg.instruction}.`;
+    return label;
+  }
+
+  /**
+   * Texte dicté au début d'une phase (contraction ou relâchement).
+   * Les phases de moins de 2 s ne sont pas dictées : la voix ne suivrait pas le rythme.
+   */
+  function routinePhaseText(seg, phase, rep) {
+    const seconds = phase === 'hold' ? seg.holdSeconds : seg.releaseSeconds;
+    if (seconds < 2) return '';
+    if (phase === 'hold') {
+      return seg.holdVoice || Voice.toSpoken(seg.holdLabel || 'Contractez');
+    }
+    let text = seg.releaseVoice || Voice.toSpoken(seg.releaseLabel || 'Relâchez');
+    // Les longues pauses laissent le temps de dicter la consigne (une seule fois)
+    if (rep === 0 && seconds >= 20 && seg.releaseInstruction) {
+      text += `. ${seg.releaseInstruction}.`;
+    }
+    return text;
+  }
+
+  /**
+   * Dicte le début de la phase courante de la routine
+   */
+  function speakRoutinePhase() {
+    const seg = routineState.segments[routineState.segIndex];
+    if (seg.kind !== 'contract') return;
+    Voice.speak(routinePhaseText(seg, routineState.phase, routineState.rep));
+  }
+
+  /**
+   * Annonce le segment courant : le chrono attend la fin de la consigne avant de démarrer
+   */
+  function announceRoutineSegment() {
+    const state = routineState;
+    const text = routineIntroText(state.segments[state.segIndex]);
+    if (!text || !Voice.isSupported() || !Voice.isEnabled()) {
+      speakRoutinePhase();
+      return;
+    }
+    state.introPending = true;
+    Voice.speak(text, () => {
+      if (routineState !== state) return;
+      state.introPending = false;
+      speakRoutinePhase();
+      UI.updateRoutineDisplay(state);
+    });
+  }
+
+  /**
    * Démarre une séance de routine (la prochaine séance non faite du jour)
    */
   function startRoutineSet(objectiveId) {
@@ -778,6 +856,10 @@ const App = (() => {
       navigator.vibrate(120);
     }
 
+    const voiceCheckbox = document.getElementById('routineVoice');
+    if (voiceCheckbox) Voice.setEnabled(voiceCheckbox.checked);
+    announceRoutineSegment();
+
     UI.updateRoutineDisplay(routineState);
     routineState.intervalId = setInterval(() => routineTick(), 100);
   }
@@ -793,9 +875,11 @@ const App = (() => {
         navigator.vibrate([200, 100, 200, 100, 200]);
       }
       completeRoutineSet(routineObjectiveId);
+      Voice.speak('Séance terminée, bravo.');
       return;
     }
     initRoutineSegment();
+    announceRoutineSegment();
     // Vibration de transition selon le type du nouveau segment
     if (routineVibrationEnabled && 'vibrate' in navigator) {
       const seg = routineState.segments[routineState.segIndex];
@@ -807,7 +891,7 @@ const App = (() => {
    * Tick de la routine (appelé toutes les 100ms)
    */
   function routineTick() {
-    if (!routineState || routineState.paused) return;
+    if (!routineState || routineState.paused || routineState.introPending) return;
 
     routineState.countdown--;
 
@@ -821,6 +905,7 @@ const App = (() => {
         routineState.phase = 'release';
         routineState.countdown = seg.releaseSeconds * 10;
         routineState.total = seg.releaseSeconds * 10;
+        speakRoutinePhase();
         if (routineVibrationEnabled && 'vibrate' in navigator) {
           navigator.vibrate([80, 60, 80]);
         }
@@ -834,6 +919,7 @@ const App = (() => {
           routineState.phase = 'hold';
           routineState.countdown = seg.holdSeconds * 10;
           routineState.total = seg.holdSeconds * 10;
+          speakRoutinePhase();
           if (routineVibrationEnabled && 'vibrate' in navigator) {
             navigator.vibrate(150);
           }
@@ -853,12 +939,31 @@ const App = (() => {
   }
 
   /**
+   * Active/désactive la voix de guidage (préférence commune à tous les exercices)
+   */
+  function toggleVoice(checkbox) {
+    Voice.setEnabled(checkbox.checked);
+    // Une consigne coupée ne doit pas laisser le chrono en attente
+    if (!checkbox.checked && routineState && routineState.introPending) {
+      routineState.introPending = false;
+    }
+  }
+
+  /**
    * Met en pause / reprend la routine
    */
   function pauseRoutine() {
     if (!routineState) return;
 
     routineState.paused = !routineState.paused;
+
+    if (routineState.paused) {
+      Voice.cancel();
+    } else if (routineState.introPending) {
+      // La consigne a été coupée par la pause : on la redit avant de lancer le chrono
+      announceRoutineSegment();
+      UI.updateRoutineDisplay(routineState);
+    }
 
     const phaseEl = document.getElementById('routinePhase');
     const pauseBtn = document.getElementById('routinePauseBtn');
@@ -953,6 +1058,14 @@ const App = (() => {
     existing.restMinutes = data.get('restMinutes') ? parseInt(data.get('restMinutes')) : 0;
     existing.startTime = data.get('startTime') || null;
     existing.durationDays = data.get('durationDays') ? parseInt(data.get('durationDays')) : null;
+
+    // Réglages de la routine (paliers de difficulté)
+    const settings = { ...(existing.settings || {}) };
+    (existing.adjustables || []).forEach(adj => {
+      const raw = data.get('adj_' + adj.key);
+      if (raw) settings[adj.key] = parseInt(raw);
+    });
+    existing.settings = settings;
 
     Store.saveObjective(existing);
     navigate('home');
@@ -1304,6 +1417,7 @@ const App = (() => {
     completeTimedSet,
     startRoutineSet,
     toggleRoutineVibration,
+    toggleVoice,
     pauseRoutine,
     skipRoutineSet,
     saveRoutineObjective,
