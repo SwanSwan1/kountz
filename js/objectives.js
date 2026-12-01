@@ -267,6 +267,44 @@ const Objectives = (() => {
     return { holdSeconds, releaseSeconds, repsPerSet, setsPerDay, progressionNote };
   }
 
+  // Jours de la semaine dans l'ordre d'affichage (lundi d'abord) ; valeur = Date.getDay()
+  const WEEK_DAYS = [
+    { value: 1, short: 'L', label: 'Lun' },
+    { value: 2, short: 'M', label: 'Mar' },
+    { value: 3, short: 'M', label: 'Mer' },
+    { value: 4, short: 'J', label: 'Jeu' },
+    { value: 5, short: 'V', label: 'Ven' },
+    { value: 6, short: 'S', label: 'Sam' },
+    { value: 0, short: 'D', label: 'Dim' }
+  ];
+
+  /**
+   * Normalise une sélection de jours : tableau trié, ou null si tous les jours (ou aucun) sont cochés
+   */
+  function normalizeActiveDays(values) {
+    const days = [...new Set((values || []).map(Number))]
+      .filter(v => v >= 0 && v <= 6)
+      .sort((a, b) => a - b);
+    return (days.length === 0 || days.length === 7) ? null : days;
+  }
+
+  /**
+   * Libellé des jours d'exercice d'un objectif (« Lun, Mar, Mer » ou « Tous les jours »)
+   */
+  function getActiveDaysLabel(obj) {
+    if (!obj || !Array.isArray(obj.activeDays) || obj.activeDays.length === 0) return 'Tous les jours';
+    return WEEK_DAYS.filter(d => obj.activeDays.indexOf(d.value) !== -1).map(d => d.label).join(', ');
+  }
+
+  /**
+   * Indique si aujourd'hui est un jour de repos non entamé pour l'objectif
+   * (une séance commencée un jour de repos reste affichée comme une séance normale)
+   */
+  function isRestToday(obj, session) {
+    if (Store.isExerciseDay(obj, Store.today())) return false;
+    return !(session && session.totalDone > 0);
+  }
+
   /**
    * Retourne les valeurs courantes des réglages d'une routine (valeur choisie ou défaut).
    * @returns {object} { [key]: number }
@@ -502,6 +540,10 @@ const Objectives = (() => {
     getTimedParams,
     getRoutineParams,
     getRoutineSettings,
+    WEEK_DAYS,
+    normalizeActiveDays,
+    getActiveDaysLabel,
+    isRestToday,
     getOrCreateTodaySession,
     getOrCreateTimedSession,
     getOrCreateRoutineSession,

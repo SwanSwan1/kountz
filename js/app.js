@@ -3,7 +3,7 @@
  * Gère la navigation (SPA), les événements et la logique principale
  */
 
-const APP_VERSION = '2.6';
+const APP_VERSION = '2.7';
 const PUSH_SERVER = 'https://kountz-push.swanny-l.workers.dev';
 const VAPID_PUBLIC_KEY = 'BLAl55h_79ERizIMq14zWxhuZCu3Iw3hyISKGkX9sWeSU7uSzWAJ40qNFFgXyIsiOnIv7xZfy0d53LkdDZJQJTQ';
 
@@ -209,6 +209,7 @@ const App = (() => {
       endTime: data.get('endTime') || null,
       distribution: data.get('distribution'),
       durationDays: data.get('durationDays') ? parseInt(data.get('durationDays')) : null,
+      activeDays: Objectives.normalizeActiveDays(data.getAll('activeDays')),
       startDate: data.get('startDate') || Store.today(),
       active: true
     };
@@ -359,6 +360,7 @@ const App = (() => {
         setsPerDay: preset.setsPerDay || 1,
         restMinutes: preset.restMinutes || 0,
         durationDays: preset.durationDays || null,
+        activeDays: preset.activeDays ? preset.activeDays.slice() : null,
         startDate: Store.today(),
         progressionRules: preset.progressionRules || [],
         tips: preset.tips || [],
@@ -374,6 +376,7 @@ const App = (() => {
         setsPerDay: preset.setsPerDay,
         restMinutes: preset.restMinutes,
         durationDays: preset.durationDays || null,
+        activeDays: preset.activeDays ? preset.activeDays.slice() : null,
         startDate: Store.today(),
         progressionRules: preset.progressionRules || [],
         tips: preset.tips || [],
@@ -409,6 +412,7 @@ const App = (() => {
       setsPerDay: parseInt(data.get('setsPerDay')),
       restMinutes: parseInt(data.get('restMinutes')),
       durationDays: data.get('durationDays') ? parseInt(data.get('durationDays')) : null,
+      activeDays: Objectives.normalizeActiveDays(data.getAll('activeDays')),
       startDate: data.get('startDate') || Store.today(),
       startTime: data.get('startTime') || null,
       endTime: data.get('endTime') || null,
@@ -1058,6 +1062,7 @@ const App = (() => {
     existing.restMinutes = data.get('restMinutes') ? parseInt(data.get('restMinutes')) : 0;
     existing.startTime = data.get('startTime') || null;
     existing.durationDays = data.get('durationDays') ? parseInt(data.get('durationDays')) : null;
+    existing.activeDays = Objectives.normalizeActiveDays(data.getAll('activeDays'));
 
     // Réglages de la routine (paliers de difficulté)
     const settings = { ...(existing.settings || {}) };
@@ -1265,6 +1270,8 @@ const App = (() => {
     objectives.forEach((obj) => {
       const session = Store.getTodaySession(obj.id);
       if (session && session.completed) return;
+      // Pas de rappel un jour de repos
+      if (Objectives.isRestToday(obj, session)) return;
 
       const startTime = obj.startTime;
       if (!startTime) return;
@@ -1321,6 +1328,7 @@ const App = (() => {
       objectives.forEach((obj) => {
         const session = Store.getTodaySession(obj.id);
         if (session && session.completed) return;
+        if (Objectives.isRestToday(obj, session)) return;
         if (!obj.startTime) return;
 
         const [h, m] = obj.startTime.split(':').map(Number);

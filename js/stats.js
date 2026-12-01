@@ -19,7 +19,7 @@ const Stats = (() => {
     for (let i = days - 1; i >= 0; i--) {
       const d = new Date();
       d.setDate(d.getDate() - i);
-      const dateStr = d.toISOString().slice(0, 10);
+      const dateStr = Store.toDateStr(d);
       const session = sessionMap.get(dateStr);
 
       const { done, target } = Objectives.getProgress(obj, session);
@@ -61,7 +61,7 @@ const Stats = (() => {
 
     for (let day = 1; day <= lastDay.getDate(); day++) {
       const d = new Date(year, month, day);
-      const dateStr = d.toISOString().slice(0, 10);
+      const dateStr = Store.toDateStr(d);
       const session = sessionMap.get(dateStr);
       const today = Store.today();
       const isFuture = dateStr > today;
@@ -74,13 +74,15 @@ const Stats = (() => {
           status = 'partial'; // orange
         }
       }
+      // Jour de repos sans séance : ni réussi ni manqué
+      const isRest = status === 'none' && !Store.isExerciseDay(obj, dateStr);
 
       const { done: dayDone, target: dayTarget } = Objectives.getProgress(obj, session);
 
       week.push({
         day,
         date: dateStr,
-        status: isFuture ? 'future' : status,
+        status: isRest ? 'rest' : (isFuture ? 'future' : status),
         done: dayDone,
         target: dayTarget
       });

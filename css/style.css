@@ -1340,3 +1340,71 @@ select.input {
     padding-top: calc(16px + env(safe-area-inset-top));
   }
 }
+
+/* --- Jours d'exercice / jours de repos --- */
+.day-picker {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.day-chip {
+  cursor: pointer;
+}
+
+.day-chip input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.day-chip span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--text-dim);
+  font-weight: 700;
+  border: 1px solid transparent;
+}
+
+.day-chip input:checked + span {
+  background: var(--primary);
+  color: white;
+}
+
+.day-chip input:focus-visible + span {
+  border-color: white;
+}
+
+.card-rest .card-title {
+  color: var(--text-dim);
+}
+
+.badge-rest {
+  background: var(--bg-surface);
+  color: #c8d0e7;
+  border: 1px solid var(--text-dim);
+  margin-left: 0;
+  margin-right: 8px;
+}
+
+.alert-rest {
+  background: var(--bg-card);
+  border: 1px dashed var(--text-dim);
+  margin-bottom: 16px;
+}
+
+.alert-rest .text-muted {
+  display: block;
+  margin-top: 4px;
+}
+
+.cal-rest {
+  background: transparent;
+  color: var(--text-dim);
+  opacity: 0.45;
+}

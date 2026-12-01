@@ -31,10 +31,49 @@ const Store = (() => {
    * Retourne la date du jour au format YYYY-MM-DD
    */
   function today() {
-    const d = new Date();
+    return toDateStr(new Date());
+  }
+
+  /**
+   * Formate un objet Date en YYYY-MM-DD (heure locale, pas UTC)
+   */
+  function toDateStr(d) {
     return d.getFullYear() + '-' +
       String(d.getMonth() + 1).padStart(2, '0') + '-' +
       String(d.getDate()).padStart(2, '0');
+  }
+
+  /**
+   * Convertit une chaîne YYYY-MM-DD en Date locale (minuit)
+   */
+  function parseDateStr(dateStr) {
+    const [y, m, d] = dateStr.split('-').map(Number);
+    return new Date(y, m - 1, d);
+  }
+
+  /**
+   * Indique si une date est un jour d'exercice pour l'objectif.
+   * `activeDays` = liste de jours de semaine (0 = dimanche … 6 = samedi) ;
+   * absent ou vide = tous les jours.
+   */
+  function isExerciseDay(obj, dateStr) {
+    if (!obj || !Array.isArray(obj.activeDays) || obj.activeDays.length === 0) return true;
+    return obj.activeDays.indexOf(parseDateStr(dateStr || today()).getDay()) !== -1;
+  }
+
+  /**
+   * Migrations appliquées au chargement des données
+   */
+  function migrate(data) {
+    (data.objectives || []).forEach(obj => {
+      // v2.7 : le programme prescrit passe à 5 jours d'exercice par semaine (lundi → vendredi)
+      const isPrescription = (obj.adjustables || []).some(a => a.key === 'mlReps');
+      if (isPrescription && obj.activeDays === undefined) {
+        obj.activeDays = PRESCRIPTION_DAYS.slice();
+        obj.tips = (obj.tips || []).map(t => t.indexOf('Rythme :') === 0 ? PRESCRIPTION_RHYTHM_TIP : t);
+      }
+    });
+    return data;
   }
 
   /**
@@ -47,7 +86,7 @@ const Store = (() => {
       if (!raw) { _cache = { ...defaultData }; return _cache; }
       const parsed = JSON.parse(raw);
       // Fusionne avec les valeurs par défaut pour gérer les migrations
-      _cache = { ...defaultData, ...parsed };
+      _cache = migrate({ ...defaultData, ...parsed });
       return _cache;
     } catch (e) {
       console.error('Erreur de chargement des données:', e);
@@ -157,14 +196,20 @@ const Store = (() => {
       sessions.filter(s => s.completed && s.date >= obj.startDate && s.date <= endDate).map(s => s.date)
     );
 
-    // Jours manqués (passés sans complétion, hors aujourd'hui)
+    // Jours d'exercice prévus jusqu'à aujourd'hui inclus, et jours manqués
+    // (jours d'exercice passés sans complétion, hors aujourd'hui). Les jours de repos ne comptent pas.
     let missedCount = 0;
-    const d = new Date(obj.startDate);
+    let scheduledCount = 0;
+    const d = parseDateStr(obj.startDate);
     const todayStr = today();
-    while (d.toISOString().slice(0, 10) < todayStr && d.toISOString().slice(0, 10) <= endDate) {
-      const dateStr = d.toISOString().slice(0, 10);
-      if (!completedDates.has(dateStr)) {
-        missedCount++;
+    while (toDateStr(d) <= todayStr && toDateStr(d) <= endDate) {
+      const dateStr = toDateStr(d);
+      if (isExerciseDay(obj, dateStr)) {
+        scheduledCount++;
+        if (dateStr < todayStr && !completedDates.has(dateStr)) missedCount++;
+      } else if (completedDates.has(dateStr)) {
+        // Séance faite un jour de repos : comptée comme un jour prévu réussi
+        scheduledCount++;
       }
       d.setDate(d.getDate() + 1);
     }
@@ -177,12 +222,15 @@ const Store = (() => {
       daysRemaining: Math.max(0, obj.durationDays - currentDay),
       endDate,
       isActive: currentDay >= 1 && currentDay <= obj.durationDays,
-      completionRate: currentDay > 0
-        ? Math.round((completedSessions.length / Math.min(currentDay, obj.durationDays)) * 100)
+      completionRate: scheduledCount > 0
+        ? Math.min(100, Math.round((completedSessions.length / scheduledCount) * 100))
         : 0
     };
   }
 
+  /**
+   * Récupère un objectif par ID
+   */
   function getObjective(id) {
     return loadAll().objectives.find(o => o.id === id) || null;
   }
@@ -323,7 +371,7 @@ const Store = (() => {
     const sessions = getSessionsForObjective(objectiveId);
     const cutoff = new Date();
     cutoff.setDate(cutoff.getDate() - days);
-    const cutoffStr = cutoff.toISOString().slice(0, 10);
+    const cutoffStr = toDateStr(cutoff);
     return sessions.filter(s => s.date >= cutoffStr).sort((a, b) => a.date.localeCompare(b.date));
   }
 
@@ -342,37 +390,38 @@ const Store = (() => {
 
     if (sessions.length === 0) return { current: 0, best: 0 };
 
-    // Streak actuel (depuis aujourd'hui ou hier)
-    let current = 0;
-    let checkDate = new Date();
-    // Si pas de session aujourd'hui, on commence à hier
-    if (sessions[0] !== today()) {
-      checkDate.setDate(checkDate.getDate() - 1);
-    }
-
     const sessionSet = new Set(sessions);
-    let d = new Date(checkDate);
-    while (sessionSet.has(d.toISOString().slice(0, 10))) {
-      current++;
+    const todayStr = today();
+    const firstDate = [...sessions].sort()[0];
+
+    // Streak actuel : on remonte depuis aujourd'hui. Un jour de repos ne casse pas la série ;
+    // aujourd'hui non plus tant que la journée n'est pas finie.
+    let current = 0;
+    let d = parseDateStr(todayStr);
+    while (toDateStr(d) >= firstDate) {
+      const dateStr = toDateStr(d);
+      if (sessionSet.has(dateStr)) {
+        current++;
+      } else if (dateStr !== todayStr && isExerciseDay(obj, dateStr)) {
+        break;
+      }
       d.setDate(d.getDate() - 1);
     }
 
-    // Meilleur streak
+    // Meilleur streak : jours réussis consécutifs, jours de repos ignorés
     let best = 0;
-    let streak = 1;
-    const sorted = [...sessions].sort();
-    for (let i = 1; i < sorted.length; i++) {
-      const prev = new Date(sorted[i - 1]);
-      const curr = new Date(sorted[i]);
-      const diff = (curr - prev) / (1000 * 60 * 60 * 24);
-      if (diff === 1) {
+    let streak = 0;
+    d = parseDateStr(firstDate);
+    while (toDateStr(d) <= todayStr) {
+      const dateStr = toDateStr(d);
+      if (sessionSet.has(dateStr)) {
         streak++;
-      } else {
         best = Math.max(best, streak);
-        streak = 1;
+      } else if (dateStr !== todayStr && isExerciseDay(obj, dateStr)) {
+        streak = 0;
       }
+      d.setDate(d.getDate() + 1);
     }
-    best = Math.max(best, streak);
 
     return { current, best };
   }
@@ -407,6 +456,10 @@ const Store = (() => {
   }
 
   // --- Presets d'exercices minutés ---
+
+  // Programme prescrit : 5 jours d'exercice par semaine (lundi → vendredi), week-end de repos
+  const PRESCRIPTION_DAYS = [1, 2, 3, 4, 5];
+  const PRESCRIPTION_RHYTHM_TIP = 'Rythme : 5 jours par semaine (de 4 à 7 selon la prescription), 5 à 10 minutes par jour, pendant 6 à 8 semaines. Par défaut du lundi au vendredi ; les jours d\'exercice se règlent dans « Modifier »';
 
   /**
    * Construit les segments de la routine prescrite (Mains libres × 5 séries, puis Le gorille).
@@ -576,6 +629,7 @@ const Store = (() => {
       setsPerDay: 1,
       restMinutes: 0,
       durationDays: 56,
+      activeDays: PRESCRIPTION_DAYS,
       // Réglages modifiables par l'utilisateur (paliers « si c'est facile » de la prescription)
       adjustables: [
         { key: 'mlReps', label: 'Mains libres : contractions-poussées par série', options: [10, 15, 20], unit: '', default: 10 },
@@ -584,7 +638,7 @@ const Store = (() => {
       segments: buildPrescriptionSegments(),
       progressionRules: [],
       tips: [
-        'Rythme : 5 jours par semaine (4 à 7 fois), 5 à 10 minutes par jour, pendant 6 à 8 semaines',
+        PRESCRIPTION_RHYTHM_TIP,
         'Préparation : prenez un quart d\'heure au calme, sans être pressé ni stressé, sûr de ne pas être dérangé, en tenue souple',
         'Mains libres : debout, assis ou allongé sur le dos — changez de position d\'un jour à l\'autre',
         'Mains libres : contractez comme pour faire rentrer le pénis et les testicules à l\'intérieur du corps, pour faire bouger le pénis sans les mains, ou pour vous retenir d\'uriner ; puis poussez comme pour forcer à aller aux toilettes',
@@ -617,6 +671,9 @@ const Store = (() => {
     DEFAULT_SETS_PER_DAY,
     generateId,
     today,
+    toDateStr,
+    parseDateStr,
+    isExerciseDay,
     getObjectives,
     getActiveObjectives,
     isChallengeExpired,
