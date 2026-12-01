@@ -3,7 +3,7 @@
  * Cache les fichiers statiques pour le mode hors-ligne
  */
 
-const CACHE_NAME = 'kountz-v21';
+const CACHE_NAME = 'kountz-v22';
 let notificationTimeout = null;
 let reminderTimeouts = [];
 const ASSETS = [

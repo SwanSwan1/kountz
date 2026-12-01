@@ -3,7 +3,7 @@
  * Gère la navigation (SPA), les événements et la logique principale
  */
 
-const APP_VERSION = '2.4';
+const APP_VERSION = '2.5';
 const PUSH_SERVER = 'https://kountz-push.swanny-l.workers.dev';
 const VAPID_PUBLIC_KEY = 'BLAl55h_79ERizIMq14zWxhuZCu3Iw3hyISKGkX9sWeSU7uSzWAJ40qNFFgXyIsiOnIv7xZfy0d53LkdDZJQJTQ';
 
@@ -352,6 +352,8 @@ const App = (() => {
         name: preset.name,
         type: 'routine',
         segments: (preset.segments || []).map(s => ({ ...s })),
+        adjustables: (preset.adjustables || []).map(a => ({ ...a })),
+        settings: {},
         setsPerDay: preset.setsPerDay || 1,
         restMinutes: preset.restMinutes || 0,
         durationDays: preset.durationDays || null,
@@ -953,6 +955,14 @@ const App = (() => {
     existing.restMinutes = data.get('restMinutes') ? parseInt(data.get('restMinutes')) : 0;
     existing.startTime = data.get('startTime') || null;
     existing.durationDays = data.get('durationDays') ? parseInt(data.get('durationDays')) : null;
+
+    // Réglages de la routine (paliers de difficulté)
+    const settings = { ...(existing.settings || {}) };
+    (existing.adjustables || []).forEach(adj => {
+      const raw = data.get('adj_' + adj.key);
+      if (raw) settings[adj.key] = parseInt(raw);
+    });
+    existing.settings = settings;
 
     Store.saveObjective(existing);
     navigate('home');

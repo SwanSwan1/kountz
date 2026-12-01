@@ -1524,6 +1524,14 @@ const UI = (() => {
   }
 
   /**
+   * Résumé chiffré d'un segment de contraction (ex : « 10 × 2s/2s »)
+   */
+  function routineSegmentDetail(seg) {
+    const timing = `${seg.holdSeconds}s/${seg.releaseSeconds}s`;
+    return seg.reps > 1 ? `${seg.reps} × ${timing}` : timing;
+  }
+
+  /**
    * Écran de séance pour une routine multi-segments
    */
   function renderRoutineSession(objectiveId) {
@@ -1608,7 +1616,7 @@ const UI = (() => {
       if (seg.kind === 'breathe') {
         detail = `${seg.durationSeconds}s`;
       } else {
-        detail = `${seg.reps} × ${seg.holdSeconds}s/${seg.releaseSeconds}s`;
+        detail = routineSegmentDetail(seg);
       }
       html += `
         <div class="routine-plan-step">
@@ -1779,16 +1787,22 @@ const UI = (() => {
       segFraction = state.total > 0 ? (1 - state.countdown / state.total) : 0;
     } else {
       if (state.phase === 'hold') {
-        phaseEl.textContent = 'CONTRACTEZ';
+        phaseEl.textContent = seg.holdLabel || 'CONTRACTEZ';
         phaseEl.className = 'timed-phase timed-phase-hold';
         if (circleContainer) circleContainer.className = 'timed-circle-container timed-hold';
       } else {
-        phaseEl.textContent = 'RELÂCHEZ';
+        phaseEl.textContent = seg.releaseLabel || 'RELÂCHEZ';
         phaseEl.className = 'timed-phase timed-phase-release';
         if (circleContainer) circleContainer.className = 'timed-circle-container timed-release';
       }
       countdownEl.textContent = (state.countdown / 10).toFixed(1) + 's';
-      if (repInfoEl) repInfoEl.textContent = `Répétition ${state.rep + 1}/${seg.reps}`;
+      if (repInfoEl) {
+        const consigne = state.phase === 'hold' ? seg.holdInstruction : seg.releaseInstruction;
+        const parts = [];
+        if (seg.reps > 1) parts.push(`Répétition ${state.rep + 1}/${seg.reps}`);
+        if (consigne) parts.push(consigne);
+        repInfoEl.textContent = parts.join(' · ') || seg.label;
+      }
       const phasesDone = state.rep * 2 + (state.phase === 'release' ? 1 : 0);
       const phaseProg = state.total > 0 ? (1 - state.countdown / state.total) : 0;
       segFraction = (phasesDone + phaseProg) / (seg.reps * 2);
@@ -1864,13 +1878,32 @@ const UI = (() => {
           <input type="number" id="rtDuration" name="durationDays" value="${durationDays}" min="1" max="365" class="input">
         </div>
 
+    `;
+
+    // Réglages de difficulté propres à la routine
+    const adjustables = obj.adjustables || [];
+    if (adjustables.length > 0) {
+      const settings = Objectives.getRoutineSettings(obj);
+      html += `<div class="form-divider"><span>Difficulté</span></div>`;
+      adjustables.forEach(adj => {
+        html += `
+        <div class="form-group">
+          <label for="rtAdj_${adj.key}">${escHtml(adj.label)}</label>
+          <select id="rtAdj_${adj.key}" name="adj_${adj.key}" class="input">
+            ${adj.options.map(o => `<option value="${o}" ${o === settings[adj.key] ? 'selected' : ''}>${o}${escHtml(adj.unit || '')}</option>`).join('')}
+          </select>
+        </div>`;
+      });
+    }
+
+    html += `
         <div class="form-divider"><span>Déroulé de la séance</span></div>
         <div class="routine-plan">
     `;
-    (obj.segments || []).forEach((seg, i) => {
+    Objectives.getRoutineParams(obj).segments.forEach((seg, i) => {
       const detail = seg.kind === 'breathe'
         ? `${seg.durationSeconds}s`
-        : `${seg.reps} × ${seg.holdSeconds}s/${seg.releaseSeconds}s`;
+        : routineSegmentDetail(seg);
       html += `
         <div class="routine-plan-step">
           <span class="routine-plan-num">${i + 1}</span>
