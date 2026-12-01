@@ -3,7 +3,7 @@
  * Cache les fichiers statiques pour le mode hors-ligne
  */
 
-const CACHE_NAME = 'kountz-v22';
+const CACHE_NAME = 'kountz-v23';
 let notificationTimeout = null;
 let reminderTimeouts = [];
 const ASSETS = [
@@ -15,6 +15,7 @@ const ASSETS = [
   './js/counters.js',
   './js/timer.js',
   './js/stats.js',
+  './js/voice.js',
   './js/ui.js',
   './js/app.js',
   './manifest.json',

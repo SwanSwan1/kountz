@@ -425,6 +425,10 @@ const Store = (() => {
         releaseLabel: 'POUSSEZ',
         holdInstruction: 'Rentrez pénis et testicules, comme pour vous retenir d\'uriner',
         releaseInstruction: 'Poussez comme pour forcer à aller aux toilettes',
+        // Consigne complète dictée avant la première série seulement
+        voiceIntro: i === 1
+          ? 'Mains libres, série 1 sur 5. Contractez deux secondes, comme pour faire rentrer le pénis et les testicules à l\'intérieur du corps, ou pour vous retenir d\'uriner. Puis poussez deux secondes, comme pour forcer à aller aux toilettes.'
+          : undefined,
         adjust: { reps: 'mlReps' }
       });
       const last = i === series;
@@ -437,6 +441,8 @@ const Store = (() => {
         holdLabel: 'TENEZ',
         releaseLabel: last ? 'INSTALLEZ-VOUS' : 'REPOS',
         holdInstruction: 'Contraction prolongée',
+        voiceIntro: '',
+        holdVoice: 'Contraction prolongée, tenez',
         releaseInstruction: last
           ? 'Asseyez-vous, pieds à plat, genoux à angle droit, poings fermés entre les genoux'
           : 'Reposez-vous avant la série suivante'

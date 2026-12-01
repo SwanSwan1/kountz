@@ -1390,6 +1390,14 @@ const UI = (() => {
             </label>
           </div>
 
+          <div class="timed-option" style="margin-bottom:12px" ${Voice.isSupported() ? '' : 'hidden'}>
+            <label class="toggle-label">
+              <input type="checkbox" id="timedVoice" ${Voice.isEnabled() ? 'checked' : ''} onchange="App.toggleVoice(this)">
+              <span>Voix de guidage</span>
+              <span class="text-muted text-sm">(dicte les consignes)</span>
+            </label>
+          </div>
+
           <div class="timed-actions" id="timedActions">
             <button class="btn btn-lg btn-success btn-block" id="timedStartBtn"
                     onclick="App.startTimedSet('${objectiveId}')">
@@ -1680,6 +1688,14 @@ const UI = (() => {
             </label>
           </div>
 
+          <div class="timed-option" style="margin-bottom:12px" ${Voice.isSupported() ? '' : 'hidden'}>
+            <label class="toggle-label">
+              <input type="checkbox" id="routineVoice" ${Voice.isEnabled() ? 'checked' : ''} onchange="App.toggleVoice(this)">
+              <span>Voix de guidage</span>
+              <span class="text-muted text-sm">(dicte les consignes)</span>
+            </label>
+          </div>
+
           <div class="timed-actions">
             <button class="btn btn-lg btn-success btn-block" id="routineStartBtn"
                     onclick="App.startRoutineSet('${objectiveId}')">
@@ -1778,7 +1794,15 @@ const UI = (() => {
 
     // Phase + style du cercle + sous-titre
     let segFraction;
-    if (seg.kind === 'breathe') {
+    if (state.introPending) {
+      // La voix dicte la consigne : le chrono attend
+      phaseEl.textContent = 'ÉCOUTEZ';
+      phaseEl.className = 'timed-phase timed-phase-release';
+      if (circleContainer) circleContainer.className = 'timed-circle-container timed-release';
+      countdownEl.textContent = Math.ceil(state.countdown / 10) + 's';
+      if (repInfoEl) repInfoEl.textContent = seg.holdInstruction || seg.instruction || seg.label;
+      segFraction = 0;
+    } else if (seg.kind === 'breathe') {
       phaseEl.textContent = 'RESPIREZ';
       phaseEl.className = 'timed-phase timed-phase-release';
       if (circleContainer) circleContainer.className = 'timed-circle-container timed-release';
