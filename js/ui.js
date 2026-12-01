@@ -14,6 +14,38 @@ const UI = (() => {
   }
 
   /**
+   * Champ de formulaire : choix des jours d'exercice (les jours décochés sont des jours de repos)
+   */
+  function renderActiveDaysField(activeDays) {
+    const all = !Array.isArray(activeDays) || activeDays.length === 0;
+    return `
+        <div class="form-group">
+          <label>Jours d'exercice</label>
+          <div class="day-picker">
+            ${Objectives.WEEK_DAYS.map(d => `
+              <label class="day-chip" title="${d.label}">
+                <input type="checkbox" name="activeDays" value="${d.value}" ${all || activeDays.indexOf(d.value) !== -1 ? 'checked' : ''}>
+                <span>${d.short}</span>
+              </label>`).join('')}
+          </div>
+          <p class="text-muted text-sm">Les jours décochés sont des jours de repos : pas de rappel, et ils ne comptent pas comme manqués.</p>
+        </div>`;
+  }
+
+  /**
+   * Bandeau affiché sur l'écran de séance un jour de repos
+   */
+  function renderRestDayBanner(obj) {
+    if (Store.isExerciseDay(obj, Store.today())) return '';
+    return `
+        <div class="alert alert-rest">
+          Jour de repos — la séance d'aujourd'hui est facultative.
+          <span class="text-muted text-sm">Jours d'exercice : ${escHtml(Objectives.getActiveDaysLabel(obj))}</span>
+        </div>
+      `;
+  }
+
+  /**
    * Écran d'accueil avec les objectifs et compteurs du jour
    */
   function renderHome() {
@@ -47,6 +79,7 @@ const UI = (() => {
       objectives.forEach(obj => {
         const session = Store.getTodaySession(obj.id);
         const isComplete = session && session.completed;
+        const isRest = !isComplete && Objectives.isRestToday(obj, session);
         const challenge = Store.getChallengeInfo(obj.id);
         const isTimed = obj.type === 'timed';
         const isRoutine = obj.type === 'routine';
@@ -70,7 +103,7 @@ const UI = (() => {
         }
 
         html += `
-          <div class="card card-objective ${isComplete ? 'card-complete' : ''}"
+          <div class="card card-objective ${isComplete ? 'card-complete' : ''} ${isRest ? 'card-rest' : ''}"
                onclick="App.navigate('session', '${obj.id}')">
             <div class="card-content">
               <div class="card-title">
@@ -78,7 +111,10 @@ const UI = (() => {
                 ${challenge ? `<span class="badge badge-info">Jour ${challenge.currentDay}/${challenge.totalDays}</span>` : ''}
               </div>
               <div class="card-progress-text">
-                ${progressText}
+                ${isRest
+                  ? `<span class="badge badge-rest">Jour de repos</span>
+                     <span class="text-muted text-sm">${escHtml(Objectives.getActiveDaysLabel(obj))}</span>`
+                  : progressText}
                 ${isComplete ? '<span class="badge badge-success">Terminé !</span>' : ''}
               </div>
               <div class="progress-bar">
@@ -278,6 +314,7 @@ const UI = (() => {
           </div>
         </div>
         <p class="text-muted text-sm">Laisse vide pour un objectif permanent sans limite de durée.</p>
+${renderActiveDaysField(obj ? obj.activeDays : (typeof preset !== 'undefined' && preset ? preset.activeDays : null))}
 
         <div id="preview" class="preview-box"></div>
 
@@ -395,6 +432,8 @@ const UI = (() => {
         </button>
       </header>
     `;
+
+    html += renderRestDayBanner(obj);
 
     // Bandeau défi si applicable
     const challenge = Store.getChallengeInfo(objectiveId);
@@ -906,8 +945,10 @@ const UI = (() => {
         } else {
           const cls = day.status === 'complete' ? 'cal-complete' :
             day.status === 'partial' ? 'cal-partial' :
-              day.status === 'future' ? 'cal-future' : 'cal-none';
-          html += `<div class="cal-day ${cls}" title="${day.date}: ${day.done}/${day.target}">
+              day.status === 'future' ? 'cal-future' :
+                day.status === 'rest' ? 'cal-rest' : 'cal-none';
+          const calTitle = day.status === 'rest' ? `${day.date}: repos` : `${day.date}: ${day.done}/${day.target}`;
+          html += `<div class="cal-day ${cls}" title="${calTitle}">
             ${day.day}
           </div>`;
         }
@@ -1140,6 +1181,7 @@ const UI = (() => {
           </div>
         </div>
         <p class="text-muted text-sm">Laisse vide pour un objectif permanent sans limite de durée.</p>
+${renderActiveDaysField(obj ? obj.activeDays : (typeof preset !== 'undefined' && preset ? preset.activeDays : null))}
 
         <div class="form-divider">
           <span>Progression automatique</span>
@@ -1290,6 +1332,8 @@ const UI = (() => {
         </button>
       </header>
     `;
+
+    html += renderRestDayBanner(obj);
 
     // Bandeau défi si applicable
     const challenge = Store.getChallengeInfo(objectiveId);
@@ -1572,6 +1616,8 @@ const UI = (() => {
         </button>
       </header>
     `;
+
+    html += renderRestDayBanner(obj);
 
     // Bandeau défi si applicable
     const challenge = Store.getChallengeInfo(objectiveId);
@@ -1901,6 +1947,7 @@ const UI = (() => {
           <label for="rtDuration">Durée du défi (jours) <span class="text-muted">(optionnel)</span></label>
           <input type="number" id="rtDuration" name="durationDays" value="${durationDays}" min="1" max="365" class="input">
         </div>
+${renderActiveDaysField(obj.activeDays)}
 
     `;
 
