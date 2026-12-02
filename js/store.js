@@ -523,6 +523,34 @@ const Store = (() => {
   }
 
   /**
+   * Routine « Pectoraux - Isométrie » : uniquement les deux tenues de poitrine, sans répétitions de pompes
+   */
+  function buildChestIsometrySegments() {
+    const push = (label, reps, holdLabel, holdVoice, voiceIntro) => ({
+      kind: 'contract', label, reps, holdSeconds: 4, releaseSeconds: 6,
+      holdLabel, holdVoice, releaseLabel: 'RELÂCHEZ', voiceIntro,
+      holdInstruction: 'Montez en force progressivement, soufflez', releaseInstruction: 'Respirez'
+    });
+    return [
+      {
+        kind: 'contract', label: '1 · Bas de la pompe', reps: 3, holdSeconds: 20, releaseSeconds: 60,
+        holdLabel: 'TENEZ', releaseLabel: 'REPOS',
+        holdInstruction: 'Poitrine au ras de la serviette, coudes serrés, corps droit, poussez le sol',
+        voiceIntro: 'Le bas de la pompe. La poitrine juste au-dessus d\'une serviette roulée, coudes serrés, corps droit. Poussez le sol et respirez tout du long. Si le bassin tombe, arrêtez.',
+        adjust: { holdSeconds: 'isoHold' }
+      },
+      push('2 · Paumes l\'une contre l\'autre : essais à moitié', 2, 'À MOITIÉ', 'Poussez à moitié',
+        'Paumes l\'une contre l\'autre, devant la poitrine. D\'abord deux essais à moitié.'),
+      push('2 · Paumes l\'une contre l\'autre : série 1/2', 5, 'POUSSEZ', 'Poussez fort',
+        'Maintenant cinq poussées fortes de quatre secondes. Montez en force progressivement, et soufflez en poussant.'),
+      { kind: 'breathe', label: 'Repos', phaseLabel: 'REPOS', voiceIntro: 'Repos',
+        instruction: 'Récupérez avant la deuxième série', durationSeconds: 45 },
+      push('2 · Paumes l\'une contre l\'autre : série 2/2', 5, 'POUSSEZ', 'Poussez fort',
+        'Deuxième série, cinq poussées fortes.')
+    ];
+  }
+
+  /**
    * Routine « Pectoraux - poitrine creuse » : pull-over respiré, développé au sol avec pause, montée en diagonale
    */
   function buildChestSegments() {
@@ -784,6 +812,33 @@ const Store = (() => {
         'Souci de cœur, de tension artérielle, aux yeux (glaucome) ou articulation blessée : parlez-en d\'abord à un médecin. Tension haute : pas de poussées à fond sans son accord',
         'Une articulation fait mal : arrêtez. Vérifiez que les chaises, le cadre de porte et la serviette tiennent, et dégagez l\'espace autour de vous',
         'Ces durées sont des repères d\'entraîneur, pas un test médical'
+      ]
+    },
+    {
+      id: 'pectoraux-isometrie',
+      name: 'Pectoraux - Isométrie',
+      description: 'Les pectoraux sans bouger : tenue en bas de la pompe (3 maintiens) puis poussées paumes l\'une contre l\'autre. Lundi, mercredi, vendredi, environ 7 min.',
+      icon: '🧱',
+      type: 'routine',
+      setsPerDay: 1,
+      restMinutes: 0,
+      durationDays: null,
+      activeDays: [1, 3, 5],
+      adjustables: [
+        { key: 'isoHold', label: 'Durée de la tenue en bas de la pompe', options: [10, 15, 20, 25, 30], unit: ' s', default: 20 }
+      ],
+      segments: buildChestIsometrySegments(),
+      progressionRules: [],
+      tips: [
+        'Source : vidéo « Plus fort sans bouger ? 6 tenues, zéro poids » (chaîne lwfit), tenues 1 et 3. Matériel : une serviette roulée',
+        'Bas de la pompe : effort à 7 sur 10, les cinq dernières secondes vous vous battez. Trop dur pour tenir proprement ? Réduisez la durée dans « Modifier », ou posez les genoux au sol, ou les mains sur une table solide',
+        'Progression : quand les trois maintiens passent proprement, ajoutez 5 secondes dans « Modifier », jusqu\'à 30 secondes',
+        'Poussées paumes contre paumes : la vidéo les décrit « de zéro à tout, d\'un coup ». Ici la consigne est de monter en force progressivement, par prudence pour les tendons : c\'est une adaptation, pas la consigne d\'origine',
+        'Tendons : une gêne musculaire est normale, une douleur dans une articulation ou un tendon ne l\'est pas. Si ça fait mal, arrêtez la tenue et baissez l\'intensité la fois suivante ; si la douleur revient, montrez-la à un médecin ou un kiné',
+        'Respirez tout du long, soufflez en poussant, ne bloquez jamais la respiration : une tenue dure fait monter la tension artérielle pendant l\'effort',
+        'Le test : chronométrez une tenue en bas de la pompe jusqu\'à ce que le bassin tombe, et refaites-le dans 4 semaines avant la séance',
+        'Au début, le plus gros changement se fait dans le système nerveux : la force monte avant que le muscle se voie',
+        'Ces durées sont des repères d\'entraîneur, pas un avis médical'
       ]
     },
     {
