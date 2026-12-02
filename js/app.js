@@ -3,7 +3,7 @@
  * Gère la navigation (SPA), les événements et la logique principale
  */
 
-const APP_VERSION = '2.7';
+const APP_VERSION = '2.8';
 const PUSH_SERVER = 'https://kountz-push.swanny-l.workers.dev';
 const VAPID_PUBLIC_KEY = 'BLAl55h_79ERizIMq14zWxhuZCu3Iw3hyISKGkX9sWeSU7uSzWAJ40qNFFgXyIsiOnIv7xZfy0d53LkdDZJQJTQ';
 
@@ -23,6 +23,32 @@ const App = (() => {
   let routineObjectiveId = null;
   let routineVibrationEnabled = true;
 
+  // Verrou qui garde l'écran allumé pendant un exercice guidé (le minuteur s'arrête si l'écran se verrouille)
+  let wakeLock = null;
+
+  /**
+   * Demande à garder l'écran allumé (sans effet si le navigateur ne le permet pas)
+   */
+  function keepScreenOn() {
+    if (!('wakeLock' in navigator) || wakeLock) return;
+    navigator.wakeLock.request('screen').then((lock) => {
+      wakeLock = lock;
+      lock.addEventListener('release', () => { if (wakeLock === lock) wakeLock = null; });
+      // L'exercice s'est terminé pendant la demande : on relâche aussitôt
+      if (!timedState && !routineState) releaseScreen();
+    }).catch(() => {});
+  }
+
+  /**
+   * Laisse l'écran se rééteindre normalement
+   */
+  function releaseScreen() {
+    if (!wakeLock) return;
+    const lock = wakeLock;
+    wakeLock = null;
+    lock.release().catch(() => {});
+  }
+
   /**
    * Arrête l'exercice minuté en cours (clear interval + reset état)
    */
@@ -32,6 +58,7 @@ const App = (() => {
     }
     if (timedState) Voice.cancel();
     timedState = null;
+    releaseScreen();
   }
 
   /**
@@ -43,6 +70,7 @@ const App = (() => {
     }
     if (routineState) Voice.cancel();
     routineState = null;
+    releaseScreen();
   }
 
   /**
@@ -60,6 +88,8 @@ const App = (() => {
 
     // Quand la page redevient visible, recalcule le timer et rafraîchit la vue session
     document.addEventListener('visibilitychange', () => {
+      // Le verrou d'écran est perdu quand l'app passe en arrière-plan : on le reprend au retour
+      if (document.visibilityState === 'visible' && (timedState || routineState)) keepScreenOn();
       if (document.visibilityState === 'visible' && currentView === 'session' && activeObjectiveId) {
         // Si un exercice minuté ou une routine est en cours, ne pas re-render (le tick continue)
         if (timedState && timedState.intervalId && !timedState.paused) return;
@@ -585,6 +615,7 @@ const App = (() => {
 
     // Démarre le tick à 100ms
     timedState.intervalId = setInterval(() => timedTick(), 100);
+    keepScreenOn();
   }
 
   /**
@@ -866,6 +897,7 @@ const App = (() => {
 
     UI.updateRoutineDisplay(routineState);
     routineState.intervalId = setInterval(() => routineTick(), 100);
+    keepScreenOn();
   }
 
   /**
