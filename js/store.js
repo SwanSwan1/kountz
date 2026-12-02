@@ -457,6 +457,113 @@ const Store = (() => {
 
   // --- Presets d'exercices minutés ---
 
+  /**
+   * Répète un segment en N séries séparées par un repos (segment « breathe »).
+   * @param {number} count - nombre de séries
+   * @param {function} makeSeg - (i, count) => segment de la série i (1-indexé)
+   * @param {number} restSeconds - repos entre deux séries
+   */
+  function buildSeries(count, makeSeg, restSeconds) {
+    const segments = [];
+    for (let i = 1; i <= count; i++) {
+      segments.push(makeSeg(i, count));
+      if (i < count) {
+        segments.push({
+          kind: 'breathe', label: 'Repos', phaseLabel: 'REPOS', voiceIntro: 'Repos',
+          instruction: 'Récupérez avant la série suivante', durationSeconds: restSeconds
+        });
+      }
+    }
+    return segments;
+  }
+
+  /**
+   * Routine « Isométrie - 6 tenues » : tenues longues (réglage isoHold) et poussées courtes à fond
+   */
+  function buildIsometrySegments() {
+    // Tenue longue : 2 maintiens séparés par un repos
+    const hold = (label, voiceIntro, holdInstruction, rest) => ({
+      kind: 'contract', label, reps: 2, holdSeconds: 20, releaseSeconds: rest,
+      holdLabel: 'TENEZ', releaseLabel: 'REPOS', holdInstruction, voiceIntro,
+      adjust: { holdSeconds: 'isoHold' }
+    });
+    const push = (label, reps, holdLabel, holdVoice, voiceIntro) => ({
+      kind: 'contract', label, reps, holdSeconds: 4, releaseSeconds: 6,
+      holdLabel, holdVoice, releaseLabel: 'RELÂCHEZ', voiceIntro,
+      holdInstruction: 'Soufflez en poussant', releaseInstruction: 'Respirez'
+    });
+    return [
+      hold('1 · Bas de la pompe',
+        'Tenue 1, le bas de la pompe. La poitrine juste au-dessus d\'une serviette roulée, coudes serrés, corps droit. Poussez le sol. Si le bassin tombe, arrêtez.',
+        'Poitrine au ras de la serviette, coudes serrés, corps droit', 40),
+      hold('2 · Fente basse, jambe gauche devant',
+        'Tenue 2, la fente basse, jambe gauche devant. Descendez et tenez en bas.',
+        'Tenez en bas, buste droit', 30),
+      hold('2 · Fente basse, jambe droite devant',
+        'Fente basse, jambe droite devant.',
+        'Tenez en bas, buste droit', 40),
+      push('3 · Pousser l\'immobile : essais à moitié', 2, 'À MOITIÉ', 'Poussez à moitié',
+        'Tenue 3, pousser ce qui ne bouge pas. Paumes l\'une contre l\'autre, ou mains contre un cadre de porte. D\'abord deux essais à moitié, pour vérifier que tout tient.'),
+      push('3 · Pousser l\'immobile : série 1/2', 5, 'À FOND', 'Poussez à fond',
+        'Maintenant cinq poussées à fond, de zéro à tout, d\'un coup. Soufflez en poussant.'),
+      { kind: 'breathe', label: 'Repos', phaseLabel: 'REPOS', voiceIntro: 'Repos',
+        instruction: 'Récupérez avant la deuxième série', durationSeconds: 45 },
+      push('3 · Pousser l\'immobile : série 2/2', 5, 'À FOND', 'Poussez à fond',
+        'Deuxième série, cinq poussées à fond.'),
+      hold('4 · Le creux',
+        'Tenue 4, le creux. Allongé sur le dos, le bas du dos plaqué au sol. S\'il décolle, pliez les genoux et croisez les bras sur la poitrine.',
+        'Bas du dos plaqué au sol', 40),
+      hold('5 · Équilibre au mur',
+        'Tenue 5, l\'équilibre au mur. Ventre face au mur, aussi haut que vous contrôlez. Pas prêt ? Les pieds sur une chaise calée, les hanches au-dessus des mains.',
+        'Ventre face au mur, aussi haut que vous contrôlez', 45),
+      hold('6 · L-sit entre deux chaises',
+        'Tenue 6, le L-sit, entre deux chaises solides. Poussez les chaises vers le bas, épaules basses.',
+        'Poussez les chaises vers le bas, épaules basses', 45)
+    ];
+  }
+
+  /**
+   * Routine « Pectoraux - poitrine creuse » : pull-over respiré, développé au sol avec pause, montée en diagonale
+   */
+  function buildChestSegments() {
+    const rest = (instruction, seconds) => ({
+      kind: 'breathe', label: 'Repos', phaseLabel: 'REPOS', voiceIntro: 'Repos', instruction, durationSeconds: seconds
+    });
+    const segments = [];
+    buildSeries(3, (i, n) => ({
+      kind: 'contract', label: `Pull-over respiré · série ${i}/${n}`, reps: 10, holdSeconds: 4, releaseSeconds: 3,
+      holdLabel: 'INSPIREZ', releaseLabel: 'SOUFFLEZ',
+      holdInstruction: 'Par le nez, le bidon descend derrière la tête', releaseInstruction: 'Ventre serré, remontez',
+      voiceIntro: i === 1
+        ? 'Pull-over respiré. Allongé, genoux pliés, un bidon à moitié plein à deux mains, bras presque tendus. Le bidon passe derrière la tête jusqu\'à frôler le sol pendant que vous inspirez quatre secondes par le nez. Soufflez, ventre serré, et remontez. Dix répétitions.'
+        : undefined
+    }), 45).forEach(s => segments.push(s));
+    segments.push(rest('Préparez le sac à dos chargé pour le développé au sol', 60));
+    buildSeries(3, (i, n) => ({
+      kind: 'contract', label: `Développé au sol avec pause · série ${i}/${n}`, reps: 8, holdSeconds: 4, releaseSeconds: 2,
+      holdLabel: 'DESCENDEZ', releaseLabel: 'POUSSEZ',
+      holdInstruction: 'Coudes au sol, deux secondes de pause', releaseInstruction: 'Poitrine haute, poussez',
+      voiceIntro: i === 1
+        ? 'Développé au sol avec pause. Allongé, le sac à dos à bout de bras, ventre serré, poitrine haute. Descendez coudes au sol, deux secondes de pause, puis poussez. Huit répétitions, léger. Ne cambrez pas le bas du dos.'
+        : undefined
+    }), 60).forEach(s => segments.push(s));
+    segments.push(rest('Prenez le bidon dans une main pour la montée en diagonale', 60));
+    for (let i = 1; i <= 3; i++) {
+      ['gauche', 'droite'].forEach((side, k) => {
+        segments.push({
+          kind: 'contract', label: `Montée en diagonale · main ${side} · série ${i}/3`, reps: 12, holdSeconds: 2, releaseSeconds: 3,
+          holdLabel: 'MONTEZ', releaseLabel: 'REDESCENDEZ',
+          holdInstruction: 'En travers, jusque devant l\'autre épaule, serrez une seconde', releaseInstruction: 'Lentement',
+          voiceIntro: (i === 1 && k === 0)
+            ? 'Montée en diagonale, main gauche. Debout, ventre serré, le bidon près de la hanche. Montez-le en travers jusque devant l\'autre épaule, serrez une seconde, redescendez lentement. Douze répétitions par côté.'
+            : undefined
+        });
+        if (!(i === 3 && k === 1)) segments.push(rest('Changez de main', 30));
+      });
+    }
+    return segments;
+  }
+
   // Programme prescrit : 5 jours d'exercice par semaine (lundi → vendredi), week-end de repos
   const PRESCRIPTION_DAYS = [1, 2, 3, 4, 5];
   const PRESCRIPTION_RHYTHM_TIP = 'Rythme : 5 jours par semaine (de 4 à 7 selon la prescription), 5 à 10 minutes par jour, pendant 6 à 8 semaines. Par défaut du lundi au vendredi ; les jours d\'exercice se règlent dans « Modifier »';
@@ -649,6 +756,91 @@ const Store = (() => {
         'Contrôle périnée (uniquement en urinant, 2 fois par jour maximum) — 1) assis, dos plutôt droit, commencez par une petite poussée puis laissez couler en étant le plus relâché possible',
         'Contrôle périnée — 2) après quelques secondes, contractez pour arrêter ou ralentir le jet : 2 à 3 secondes suffisent, ne prolongez pas',
         'Contrôle périnée — 3) poussez de nouveau pour finir d\'uriner ; vous pouvez contracter et pousser autant que nécessaire pour vider le reste'
+      ]
+    },
+    {
+      id: 'isometrie-6-tenues',
+      name: 'Force - Isométrie 6 tenues',
+      description: 'Devenir plus fort sans bouger : 6 tenues au poids du corps (bas de la pompe, fente, poussées, creux, mur, L-sit). Lundi, mercredi, vendredi, environ 15 à 20 min.',
+      icon: '🧱',
+      type: 'routine',
+      setsPerDay: 1,
+      restMinutes: 0,
+      durationDays: null,
+      activeDays: [1, 3, 5],
+      adjustables: [
+        { key: 'isoHold', label: 'Durée des tenues longues', options: [10, 15, 20, 25, 30], unit: ' s', default: 20 }
+      ],
+      segments: buildIsometrySegments(),
+      progressionRules: [],
+      tips: [
+        'Source : vidéo « Plus fort sans bouger ? 6 tenues, zéro poids » (chaîne lwfit). Matériel : le sol, deux chaises solides (ni pliantes, ni à roulettes), une serviette roulée',
+        'La règle des deux boutons — long : 20 à 30 secondes à 7 sur 10, les cinq dernières secondes vous vous battez ; court : 3 à 5 secondes à fond',
+        'Le test : chronométrez la tenue 1 (bas de la pompe) jusqu\'à ce que le bassin tombe. Refaites-le dans 4 semaines, avant la séance',
+        'Si une tenue ne tient pas la durée réglée, tenez ce que vous pouvez proprement, ou réduisez la durée dans « Modifier »',
+        'Fente basse : on devient fort surtout là où l\'on tient ; tenue en bas, muscle étiré, le gain s\'étale sur presque tout le mouvement',
+        'Gardez vos pompes et vos squats à côté : l\'isométrie s\'ajoute, elle ne remplace pas',
+        'Sécurité : une tenue dure fait monter la tension artérielle pendant l\'effort. Respirez tout du long, soufflez en poussant, ne bloquez jamais la respiration',
+        'Souci de cœur, de tension artérielle, aux yeux (glaucome) ou articulation blessée : parlez-en d\'abord à un médecin. Tension haute : pas de poussées à fond sans son accord',
+        'Une articulation fait mal : arrêtez. Vérifiez que les chaises, le cadre de porte et la serviette tiennent, et dégagez l\'espace autour de vous',
+        'Ces durées sont des repères d\'entraîneur, pas un test médical'
+      ]
+    },
+    {
+      id: 'pectoraux-poitrine',
+      name: 'Pectoraux - Haut de poitrine',
+      description: 'Trois exercices au sol : pull-over respiré, développé au sol avec pause, montée en diagonale. Bidon d\'eau et sac à dos. Mardi, jeudi, samedi, environ 20 min.',
+      icon: '🦍',
+      type: 'routine',
+      setsPerDay: 1,
+      restMinutes: 0,
+      durationDays: null,
+      activeDays: [2, 4, 6],
+      segments: buildChestSegments(),
+      progressionRules: [],
+      tips: [
+        'Source : vidéo « Poitrine creuse ? Le développé couché ne suffit pas » (chaîne lwfit). Matériel : un bidon d\'eau à moitié plein, un sac à dos rempli de livres',
+        'Doses de la vidéo : pull-over respiré 3 × 10, cinq jours par semaine ; développé au sol 3 × 8, quatre jours par semaine ; montée en diagonale 3 × 12 par côté, trois jours par semaine, jamais deux jours de suite',
+        'Cette routine regroupe les trois exercices sur trois jours non consécutifs. Pour suivre les doses exactes, refaites le pull-over et le développé seuls les autres jours',
+        'Pull-over : le bas du dos décolle ? Les bras vont trop loin, ou le bidon est trop lourd. Trop facile ? Même bidon, cinq secondes d\'inspiration',
+        'Développé au sol : d\'abord le ventre serré, ensuite la poitrine haute (le logo du t-shirt regarde droit devant). Le piège : cambrer le bas du dos',
+        'Montée en diagonale : les dernières répétitions doivent être dures. Ajoutez de l\'eau verre par verre',
+        'Il n\'existe pas de muscle « intérieur des pecs » : ce qui se construit, c\'est le haut de la poitrine. Sans banc incliné : pompes pieds surélevés, en premier dans la séance',
+        'Gardez vos pompes : elles construisent la poitrine. Chaque série finit en lutte : arrêtez quand il reste une ou deux répétitions propres',
+        'Pour grossir : 5 à 10 séries dures par muscle et par semaine sont le plus rentable ; notez vos charges et battez la semaine d\'avant',
+        'Ces doses sont des repères d\'entraîneur : aucune étude n\'a testé ce programme'
+      ]
+    },
+    {
+      id: 'marche-3-3-3',
+      name: 'Ventre - Marche 3-3-3',
+      description: 'Marche par intervalles : 3 minutes doucement, 3 minutes vite, cinq fois de suite. 30 minutes, 4 jours par semaine, aucun matériel.',
+      icon: '🚶',
+      type: 'routine',
+      setsPerDay: 1,
+      restMinutes: 0,
+      durationDays: null,
+      activeDays: [0, 2, 4, 6],
+      segments: [
+        {
+          kind: 'contract', label: 'Marche 3-3-3', reps: 5, holdSeconds: 180, releaseSeconds: 180,
+          holdLabel: 'DOUCEMENT', releaseLabel: 'VITE',
+          holdVoice: 'Trois minutes doucement', releaseVoice: 'Trois minutes vite, comme pour attraper votre train',
+          holdInstruction: 'Allure douce', releaseInstruction: 'Vite : parler par petits bouts de phrase, chanter impossible',
+          voiceIntro: 'Marche trois, trois, trois. Trois minutes doucement, trois minutes vite, cinq fois de suite. Regard loin devant, côtes basses et ventre tenu, poussez le sol derrière vous avec le gros orteil.'
+        }
+      ],
+      progressionRules: [],
+      tips: [
+        'Source : vidéo « Oublie les 10 000 pas : la marche 3-3-3 fait mieux en 30 min » (chaîne lwfit)',
+        'Allure rapide : comme pour attraper un train. Vous pouvez encore parler par petits bouts de phrase ; chanter, impossible',
+        'Trois points de posture tout du long : le regard loin devant (téléphone dans la poche), les côtes basses et le ventre tenu, la poussée du gros orteil derrière vous',
+        'En forme et pas essoufflé ? Une côte ou des escaliers pendant les trois minutes rapides',
+        'Le reste de la journée, continuez de bouger : au moins 7 000 à 8 000 pas',
+        'La règle d\'or : la demi-heure brûle environ 150 calories, une canette de soda. Ce qui décide du ventre, c\'est un léger déficit sur des semaines (300 à 500 calories de moins par jour, environ un demi-kilo par semaine au maximum)',
+        'On ne fait pas fondre le gras d\'une zone en l\'entraînant : le bas du ventre part en dernier. Suivez le tour de taille chaque semaine, au même endroit',
+        'Gardez l\'écran allumé ou le téléphone à la main : si l\'écran se verrouille, le minuteur peut s\'arrêter',
+        'Problème au cœur ou traitement en cours : voyez votre médecin avant de marcher vite. Douleur au genou, à la hanche ou au dos : ralentissez'
       ]
     }
   ];

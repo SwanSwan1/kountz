@@ -1576,10 +1576,30 @@ ${renderActiveDaysField(obj ? obj.activeDays : (typeof preset !== 'undefined' &&
   }
 
   /**
+   * Durée lisible : « 45s », « 3 min », « 1 min 30 »
+   */
+  function formatSeconds(seconds) {
+    if (seconds < 60) return `${seconds}s`;
+    const m = Math.floor(seconds / 60);
+    const s = seconds % 60;
+    return s === 0 ? `${m} min` : `${m} min ${String(s).padStart(2, '0')}`;
+  }
+
+  /**
+   * Compte à rebours d'une phase : dixièmes sous la minute, m:ss au-delà
+   * @param {number} tenths - temps restant en dixièmes de seconde
+   */
+  function formatCountdown(tenths) {
+    if (tenths < 600) return (tenths / 10).toFixed(1) + 's';
+    const total = Math.ceil(tenths / 10);
+    return Math.floor(total / 60) + ':' + String(total % 60).padStart(2, '0');
+  }
+
+  /**
    * Résumé chiffré d'un segment de contraction (ex : « 10 × 2s/2s »)
    */
   function routineSegmentDetail(seg) {
-    const timing = `${seg.holdSeconds}s/${seg.releaseSeconds}s`;
+    const timing = `${formatSeconds(seg.holdSeconds)}/${formatSeconds(seg.releaseSeconds)}`;
     return seg.reps > 1 ? `${seg.reps} × ${timing}` : timing;
   }
 
@@ -1668,7 +1688,7 @@ ${renderActiveDaysField(obj ? obj.activeDays : (typeof preset !== 'undefined' &&
     params.segments.forEach((seg, i) => {
       let detail;
       if (seg.kind === 'breathe') {
-        detail = `${seg.durationSeconds}s`;
+        detail = formatSeconds(seg.durationSeconds);
       } else {
         detail = routineSegmentDetail(seg);
       }
@@ -1849,7 +1869,7 @@ ${renderActiveDaysField(obj ? obj.activeDays : (typeof preset !== 'undefined' &&
       if (repInfoEl) repInfoEl.textContent = seg.holdInstruction || seg.instruction || seg.label;
       segFraction = 0;
     } else if (seg.kind === 'breathe') {
-      phaseEl.textContent = 'RESPIREZ';
+      phaseEl.textContent = seg.phaseLabel || 'RESPIREZ';
       phaseEl.className = 'timed-phase timed-phase-release';
       if (circleContainer) circleContainer.className = 'timed-circle-container timed-release';
       countdownEl.textContent = Math.ceil(state.countdown / 10) + 's';
@@ -1865,7 +1885,7 @@ ${renderActiveDaysField(obj ? obj.activeDays : (typeof preset !== 'undefined' &&
         phaseEl.className = 'timed-phase timed-phase-release';
         if (circleContainer) circleContainer.className = 'timed-circle-container timed-release';
       }
-      countdownEl.textContent = (state.countdown / 10).toFixed(1) + 's';
+      countdownEl.textContent = formatCountdown(state.countdown);
       if (repInfoEl) {
         const consigne = state.phase === 'hold' ? seg.holdInstruction : seg.releaseInstruction;
         const parts = [];
@@ -1973,7 +1993,7 @@ ${renderActiveDaysField(obj.activeDays)}
     `;
     Objectives.getRoutineParams(obj).segments.forEach((seg, i) => {
       const detail = seg.kind === 'breathe'
-        ? `${seg.durationSeconds}s`
+        ? formatSeconds(seg.durationSeconds)
         : routineSegmentDetail(seg);
       html += `
         <div class="routine-plan-step">
