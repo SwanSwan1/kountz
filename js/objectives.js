@@ -365,15 +365,9 @@ const Objectives = (() => {
   }
 
   /**
-   * Crée ou récupère la session du jour pour une routine multi-segments
+   * Construit la session d'un jour pour une routine multi-segments
    */
-  function getOrCreateRoutineSession(objectiveId) {
-    let session = Store.getTodaySession(objectiveId);
-    if (session) return session;
-
-    const obj = Store.getObjective(objectiveId);
-    if (!obj) return null;
-
+  function buildRoutineSession(obj, date) {
     const params = getRoutineParams(obj);
 
     // Une "série" = une séance complète de la routine
@@ -382,28 +376,20 @@ const Objectives = (() => {
       sets.push({ planned: 1, actual: null, completedAt: null });
     }
 
-    session = {
-      objectiveId,
-      date: Store.today(),
+    return {
+      objectiveId: obj.id,
+      date,
       type: 'routine',
       sets,
       totalDone: 0,
       completed: false
     };
-
-    return Store.saveSession(session);
   }
 
   /**
-   * Crée ou récupère la session du jour pour un exercice minuté
+   * Construit la session d'un jour pour un exercice minuté
    */
-  function getOrCreateTimedSession(objectiveId) {
-    let session = Store.getTodaySession(objectiveId);
-    if (session) return session;
-
-    const obj = Store.getObjective(objectiveId);
-    if (!obj) return null;
-
+  function buildTimedSession(obj, date) {
     const params = getTimedParams(obj);
 
     // Crée les séries pour la journée
@@ -416,9 +402,9 @@ const Objectives = (() => {
       });
     }
 
-    session = {
-      objectiveId,
-      date: Store.today(),
+    return {
+      objectiveId: obj.id,
+      date,
       type: 'timed',
       sets,
       totalDone: 0,
@@ -429,38 +415,37 @@ const Objectives = (() => {
         repsPerSet: params.repsPerSet
       }
     };
-
-    return Store.saveSession(session);
   }
 
   /**
-   * Crée ou récupère la session du jour pour un objectif
-   * Route vers la version minutée si le type est 'timed'
+   * Récupère ou crée la session d'un jour (aujourd'hui par défaut) pour un objectif.
+   * Pour un autre jour, la session créée n'est pas enregistrée (voir SessionDay.recordSet).
    */
-  function getOrCreateTodaySession(objectiveId) {
+  function getOrCreateSession(objectiveId, date = Store.today()) {
     // Vérifie d'abord si une session existe déjà
-    let session = Store.getTodaySession(objectiveId);
+    const session = Store.getSessionForDate(objectiveId, date);
     if (session) return session;
 
     const obj = Store.getObjective(objectiveId);
     if (!obj) return null;
 
-    // Route vers la bonne logique selon le type
-    if (obj.type === 'timed') {
-      return getOrCreateTimedSession(objectiveId);
-    }
-    if (obj.type === 'routine') {
-      return getOrCreateRoutineSession(objectiveId);
-    }
+    const created = obj.type === 'timed' ? buildTimedSession(obj, date)
+      : obj.type === 'routine' ? buildRoutineSession(obj, date)
+      : buildCountSession(obj, date);
+    return date === Store.today() ? Store.saveSession(created) : created;
+  }
 
-    // Type "count" par défaut (comportement existant)
+  /**
+   * Construit la session d'un jour pour un objectif de comptage
+   */
+  function buildCountSession(obj, date) {
     const distribution = calculateDistribution(
       obj.dailyTarget, obj.maxPerSet, obj.distribution
     );
 
-    session = {
-      objectiveId,
-      date: Store.today(),
+    return {
+      objectiveId: obj.id,
+      date,
       sets: distribution.map(planned => ({
         planned,
         actual: null,
@@ -469,8 +454,6 @@ const Objectives = (() => {
       totalDone: 0,
       completed: false
     };
-
-    return Store.saveSession(session);
   }
 
   /**
@@ -492,6 +475,9 @@ const Objectives = (() => {
     const now = new Date();
     set.completedAt = String(now.getHours()).padStart(2, '0') + ':' +
       String(now.getMinutes()).padStart(2, '0');
+    // Faite un autre jour que celui de la session : on garde la vraie date
+    const realDay = Store.toDateStr(now);
+    if (realDay !== session.date) set.completedOn = realDay;
 
     // Recalcule le total
     session.totalDone = session.sets.reduce(
@@ -544,9 +530,7 @@ const Objectives = (() => {
     normalizeActiveDays,
     getActiveDaysLabel,
     isRestToday,
-    getOrCreateTodaySession,
-    getOrCreateTimedSession,
-    getOrCreateRoutineSession,
+    getOrCreateSession,
     completeSet,
     getNextSetIndex,
     getDistributionLabel

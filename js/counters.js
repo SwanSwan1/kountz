@@ -65,7 +65,7 @@ const Counters = (() => {
     const entries = Store.getCounterEntries(counterId);
     const cutoff = new Date();
     cutoff.setDate(cutoff.getDate() - days);
-    const cutoffStr = cutoff.toISOString().slice(0, 10);
+    const cutoffStr = Store.toDateStr(cutoff);
 
     const recent = entries
       .filter(e => e.date >= cutoffStr)

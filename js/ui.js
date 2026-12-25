@@ -128,6 +128,7 @@ const UI = (() => {
                     <span class="text-muted">${challenge.daysMissed > 0 ? challenge.daysMissed + 'j manqués' : ''}</span>
                     <span>${challenge.daysRemaining}j restants</span>
                   </div>
+                  ${CatchUpUI.caughtUpNote(challenge)}
                   <div class="progress-bar progress-bar-sm">
                     <div class="progress-fill fill-info" style="width: ${Math.round((challenge.currentDay / challenge.totalDays) * 100)}%"></div>
                   </div>
@@ -143,6 +144,9 @@ const UI = (() => {
       });
     }
     html += `</section>`;
+
+    // Défis arrivés à leur terme (bilan et rattrapage)
+    html += CatchUpUI.finishedSection();
 
     // Section objectifs archivés (repliable, masquée par défaut)
     const archived = Store.getArchivedObjectives();
@@ -411,7 +415,9 @@ ${renderActiveDaysField(obj ? obj.activeDays : (typeof preset !== 'undefined' &&
       return;
     }
 
-    const session = Objectives.getOrCreateTodaySession(objectiveId);
+    const day = CatchUpUI.prepareDay(objectiveId);
+    if (!day) return;
+    const session = Objectives.getOrCreateSession(objectiveId, day);
     const nextIdx = Objectives.getNextSetIndex(session);
     const allDone = nextIdx === -1;
     const totalDone = session.totalDone;
@@ -433,7 +439,8 @@ ${renderActiveDaysField(obj ? obj.activeDays : (typeof preset !== 'undefined' &&
       </header>
     `;
 
-    html += renderRestDayBanner(obj);
+    html += CatchUpUI.dayBanner(objectiveId, day);
+    if (day === Store.today()) html += renderRestDayBanner(obj);
 
     // Bandeau défi si applicable
     const challenge = Store.getChallengeInfo(objectiveId);
@@ -447,6 +454,7 @@ ${renderActiveDaysField(obj ? obj.activeDays : (typeof preset !== 'undefined' &&
             <span class="challenge-stat">${challenge.daysRemaining} <small>restants</small></span>
             <span class="challenge-stat">${challenge.completionRate}%</span>
           </div>
+          ${CatchUpUI.caughtUpNote(challenge)}
           <div class="progress-bar progress-bar-sm">
             <div class="progress-fill fill-info" style="width: ${Math.round((challenge.currentDay / challenge.totalDays) * 100)}%"></div>
           </div>
@@ -483,8 +491,8 @@ ${renderActiveDaysField(obj ? obj.activeDays : (typeof preset !== 'undefined' &&
       html += `
         <div class="session-complete">
           <div class="complete-icon">&#10003;</div>
-          <h2>Objectif terminé !</h2>
-          <p>${totalDone} ${escHtml(obj.name).toLowerCase()} aujourd'hui</p>
+          <h2>${CatchUpUI.doneTitle(day, 'Objectif terminé !')}</h2>
+          <p>${totalDone} ${escHtml(obj.name).toLowerCase()} ${CatchUpUI.dayPhrase(day)}</p>
         </div>
       `;
     } else {
@@ -511,6 +519,13 @@ ${renderActiveDaysField(obj ? obj.activeDays : (typeof preset !== 'undefined' &&
       `;
     }
 
+    // Défi entièrement accompli : on le dit tout de suite
+    if (challenge && challenge.isSuccess) html += CatchUpUI.challengeResult(challenge);
+
+    // Rattrapage : mis en avant quand il n'y a plus rien à faire pour le jour affiché
+    html += CatchUpUI.catchUpButton(objectiveId,
+      allDone || session.completed || (day === Store.today() && !Store.isExerciseDay(obj, day)), day);
+
     // Historique des séries faites
     const completedSets = session.sets.filter(s => s.actual !== null);
     if (completedSets.length > 0) {
@@ -529,7 +544,7 @@ ${renderActiveDaysField(obj ? obj.activeDays : (typeof preset !== 'undefined' &&
               <span class="set-done-num">S${i + 1}</span>
               <span class="set-done-val">${s.actual}/${s.planned}</span>
               ${diffText ? `<span class="set-done-diff ${diffClass}">${diffText}</span>` : ''}
-              <span class="set-done-time">${s.completedAt}</span>
+              <span class="set-done-time">${CatchUpUI.setTime(s)}</span>
             </div>
           `;
         }
@@ -863,6 +878,7 @@ ${renderActiveDaysField(obj ? obj.activeDays : (typeof preset !== 'undefined' &&
               <div class="stat-label">Taux réussite</div>
             </div>
           </div>
+          ${challengeStats.isFinished ? CatchUpUI.challengeResult(challengeStats) : CatchUpUI.caughtUpNote(challengeStats)}
           <div class="progress-bar progress-bar-lg" style="margin-top:0.5rem">
             <div class="progress-fill fill-info" style="width: ${Math.round((challengeStats.currentDay / challengeStats.totalDays) * 100)}%"></div>
           </div>
@@ -873,6 +889,8 @@ ${renderActiveDaysField(obj ? obj.activeDays : (typeof preset !== 'undefined' &&
         </div>
       `;
     }
+
+    html += CatchUpUI.catchUpButton(objectiveId, false);
 
     // Résumé
     html += `
@@ -908,7 +926,7 @@ ${renderActiveDaysField(obj ? obj.activeDays : (typeof preset !== 'undefined' &&
     barData.forEach(d => {
       const h = Math.max(4, Math.round((d.done / maxVal) * 120));
       const targetH = Math.round((chartTarget / maxVal) * 120);
-      const barClass = d.completed ? 'bar-success' : d.done > 0 ? 'bar-partial' : 'bar-none';
+      const barClass = d.caughtUp ? 'bar-caughtup' : d.completed ? 'bar-success' : d.done > 0 ? 'bar-partial' : 'bar-none';
       html += `
         <div class="bar-col">
           <div class="bar-container" style="height:130px">
@@ -944,10 +962,11 @@ ${renderActiveDaysField(obj ? obj.activeDays : (typeof preset !== 'undefined' &&
           html += `<div class="cal-day cal-empty"></div>`;
         } else {
           const cls = day.status === 'complete' ? 'cal-complete' :
+            day.status === 'caughtup' ? 'cal-caughtup' :
             day.status === 'partial' ? 'cal-partial' :
               day.status === 'future' ? 'cal-future' :
                 day.status === 'rest' ? 'cal-rest' : 'cal-none';
-          const calTitle = day.status === 'rest' ? `${day.date}: repos` : `${day.date}: ${day.done}/${day.target}`;
+          const calTitle = day.status === 'rest' ? `${day.date}: repos` : `${day.date}: ${day.done}/${day.target}${day.status === 'caughtup' ? ' (rattrapé)' : ''}`;
           html += `<div class="cal-day ${cls}" title="${calTitle}">
             ${day.day}
           </div>`;
@@ -956,7 +975,13 @@ ${renderActiveDaysField(obj ? obj.activeDays : (typeof preset !== 'undefined' &&
       html += `</div>`;
     });
 
-    html += `</div></section>`;
+    html += `</div>`;
+    if (calendar.weeks.some(week => week.some(day => day && day.status === 'caughtup'))) {
+      html += `<p class="cal-legend text-muted text-sm"><span class="cal-caughtup"></span> Jour rattrapé</p>`;
+    }
+    html += `</section>`;
+
+    html += CatchUpUI.historySection(objectiveId);
 
     render(html);
   }
@@ -1309,7 +1334,9 @@ ${renderActiveDaysField(obj ? obj.activeDays : (typeof preset !== 'undefined' &&
       return;
     }
 
-    const session = Objectives.getOrCreateTodaySession(objectiveId);
+    const day = CatchUpUI.prepareDay(objectiveId);
+    if (!day) return;
+    const session = Objectives.getOrCreateSession(objectiveId, day);
     const params = Objectives.getTimedParams(obj);
     const nextIdx = Objectives.getNextSetIndex(session);
     const allDone = nextIdx === -1;
@@ -1333,7 +1360,8 @@ ${renderActiveDaysField(obj ? obj.activeDays : (typeof preset !== 'undefined' &&
       </header>
     `;
 
-    html += renderRestDayBanner(obj);
+    html += CatchUpUI.dayBanner(objectiveId, day);
+    if (day === Store.today()) html += renderRestDayBanner(obj);
 
     // Bandeau défi si applicable
     const challenge = Store.getChallengeInfo(objectiveId);
@@ -1347,6 +1375,7 @@ ${renderActiveDaysField(obj ? obj.activeDays : (typeof preset !== 'undefined' &&
             <span class="challenge-stat">${challenge.daysRemaining} <small>restants</small></span>
             <span class="challenge-stat">${challenge.completionRate}%</span>
           </div>
+          ${CatchUpUI.caughtUpNote(challenge)}
           <div class="progress-bar progress-bar-sm">
             <div class="progress-fill fill-info" style="width: ${Math.round((challenge.currentDay / challenge.totalDays) * 100)}%"></div>
           </div>
@@ -1395,8 +1424,8 @@ ${renderActiveDaysField(obj ? obj.activeDays : (typeof preset !== 'undefined' &&
       html += `
         <div class="session-complete">
           <div class="complete-icon">&#10003;</div>
-          <h2>Objectif du jour terminé !</h2>
-          <p>${setsDone} séries de ${escHtml(obj.name).toLowerCase()} aujourd'hui</p>
+          <h2>${CatchUpUI.doneTitle(day, 'Objectif du jour terminé !')}</h2>
+          <p>${setsDone} séries de ${escHtml(obj.name).toLowerCase()} ${CatchUpUI.dayPhrase(day)}</p>
         </div>
       `;
     } else {
@@ -1460,6 +1489,13 @@ ${renderActiveDaysField(obj ? obj.activeDays : (typeof preset !== 'undefined' &&
 
     html += `</div>`;
 
+    // Défi entièrement accompli : on le dit tout de suite
+    if (challenge && challenge.isSuccess) html += CatchUpUI.challengeResult(challenge);
+
+    // Rattrapage : mis en avant quand il n'y a plus rien à faire pour le jour affiché
+    html += CatchUpUI.catchUpButton(objectiveId,
+      allDone || session.completed || (day === Store.today() && !Store.isExerciseDay(obj, day)), day);
+
     // Historique des séries faites
     const completedSets = session.sets.filter(s => s.actual !== null);
     if (completedSets.length > 0) {
@@ -1474,7 +1510,7 @@ ${renderActiveDaysField(obj ? obj.activeDays : (typeof preset !== 'undefined' &&
             <div class="set-done">
               <span class="set-done-num">S${i + 1}</span>
               <span class="set-done-val">${s.actual} reps</span>
-              <span class="set-done-time">${s.completedAt}</span>
+              <span class="set-done-time">${CatchUpUI.setTime(s)}</span>
             </div>
           `;
         }
@@ -1613,7 +1649,9 @@ ${renderActiveDaysField(obj ? obj.activeDays : (typeof preset !== 'undefined' &&
       return;
     }
 
-    const session = Objectives.getOrCreateTodaySession(objectiveId);
+    const day = CatchUpUI.prepareDay(objectiveId);
+    if (!day) return;
+    const session = Objectives.getOrCreateSession(objectiveId, day);
     const params = Objectives.getRoutineParams(obj);
     const nextIdx = Objectives.getNextSetIndex(session);
     const allDone = nextIdx === -1;
@@ -1637,7 +1675,8 @@ ${renderActiveDaysField(obj ? obj.activeDays : (typeof preset !== 'undefined' &&
       </header>
     `;
 
-    html += renderRestDayBanner(obj);
+    html += CatchUpUI.dayBanner(objectiveId, day);
+    if (day === Store.today()) html += renderRestDayBanner(obj);
 
     // Bandeau défi si applicable
     const challenge = Store.getChallengeInfo(objectiveId);
@@ -1651,6 +1690,7 @@ ${renderActiveDaysField(obj ? obj.activeDays : (typeof preset !== 'undefined' &&
             <span class="challenge-stat">${challenge.daysRemaining} <small>restants</small></span>
             <span class="challenge-stat">${challenge.completionRate}%</span>
           </div>
+          ${CatchUpUI.caughtUpNote(challenge)}
           <div class="progress-bar progress-bar-sm">
             <div class="progress-fill fill-info" style="width: ${Math.round((challenge.currentDay / challenge.totalDays) * 100)}%"></div>
           </div>
@@ -1716,8 +1756,8 @@ ${renderActiveDaysField(obj ? obj.activeDays : (typeof preset !== 'undefined' &&
       html += `
         <div class="session-complete">
           <div class="complete-icon">&#10003;</div>
-          <h2>Routine du jour terminée !</h2>
-          <p>${setsDone} séance${setsDone > 1 ? 's' : ''} de ${escHtml(obj.name).toLowerCase()} aujourd'hui</p>
+          <h2>${CatchUpUI.doneTitle(day, 'Routine du jour terminée !')}</h2>
+          <p>${setsDone} séance${setsDone > 1 ? 's' : ''} de ${escHtml(obj.name).toLowerCase()} ${CatchUpUI.dayPhrase(day)}</p>
         </div>
       `;
     } else {
@@ -1780,6 +1820,13 @@ ${renderActiveDaysField(obj ? obj.activeDays : (typeof preset !== 'undefined' &&
 
     html += `</div>`;
 
+    // Défi entièrement accompli : on le dit tout de suite
+    if (challenge && challenge.isSuccess) html += CatchUpUI.challengeResult(challenge);
+
+    // Rattrapage : mis en avant quand il n'y a plus rien à faire pour le jour affiché
+    html += CatchUpUI.catchUpButton(objectiveId,
+      allDone || session.completed || (day === Store.today() && !Store.isExerciseDay(obj, day)), day);
+
     // Historique des séances faites
     const completedSets = session.sets.filter(s => s.actual !== null);
     if (completedSets.length > 0) {
@@ -1794,7 +1841,7 @@ ${renderActiveDaysField(obj ? obj.activeDays : (typeof preset !== 'undefined' &&
             <div class="set-done">
               <span class="set-done-num">#${i + 1}</span>
               <span class="set-done-val">${s.actual > 0 ? 'Faite' : 'Passée'}</span>
-              <span class="set-done-time">${s.completedAt}</span>
+              <span class="set-done-time">${CatchUpUI.setTime(s)}</span>
             </div>
           `;
         }

@@ -164,14 +164,48 @@ const Store = (() => {
    */
   function getChallengeEndDate(obj) {
     if (!obj.durationDays || !obj.startDate) return null;
-    const d = new Date(obj.startDate);
-    d.setDate(d.getDate() + obj.durationDays - 1);
-    return d.toISOString().slice(0, 10);
+    return CatchUp.addDays(obj.startDate, obj.durationDays - 1);
+  }
+
+  /**
+   * Défis arrivés à leur terme et non archivés
+   */
+  function getFinishedChallenges() {
+    return loadAll().objectives.filter(o => o.active && !o.archived && isChallengeExpired(o));
+  }
+
+  /**
+   * Jours d'exercice sans séance terminée, de start à end inclus (les repos sont ignorés)
+   */
+  function listOpenDays(obj, start, end) {
+    const completedDates = new Set(
+      getSessionsForObjective(obj.id).filter(s => s.completed).map(s => s.date)
+    );
+    const open = [];
+    for (let day = start; day <= end; day = CatchUp.addDays(day, 1)) {
+      if (isExerciseDay(obj, day) && !completedDates.has(day)) open.push(day);
+    }
+    return open;
+  }
+
+  /**
+   * Retourne les jours manqués rattrapables, du plus ancien au plus récent.
+   * Défi à durée limitée : tous ses jours passés. Objectif sans durée : la veille seulement.
+   */
+  function getMissedDays(objectiveId) {
+    const obj = getObjective(objectiveId);
+    if (!obj) return [];
+    const yesterday = CatchUp.addDays(today(), -1);
+    const endDate = getChallengeEndDate(obj);
+    if (endDate) return listOpenDays(obj, obj.startDate, endDate < yesterday ? endDate : yesterday);
+    const start = obj.startDate || obj.createdAt || today();
+    return start > yesterday ? [] : listOpenDays(obj, yesterday, yesterday);
   }
 
   /**
    * Retourne les infos du défi pour un objectif
-   * { currentDay, totalDays, daysCompleted, daysRemaining, endDate, isActive, completionRate }
+   * { currentDay, totalDays, plannedDays, daysCompleted, daysCaughtUp, daysMissed, daysRemaining,
+   *   endDate, isActive, isFinished, isSuccess, completionRate }
    */
   function getChallengeInfo(objectiveId) {
     const obj = getObjective(objectiveId);
@@ -214,14 +248,22 @@ const Store = (() => {
       d.setDate(d.getDate() + 1);
     }
 
+    // Réussi quand il ne reste aucun jour d'exercice à faire sur toute la durée du défi
+    const openCount = listOpenDays(obj, obj.startDate, endDate).length;
+    const isSuccess = completedSessions.length > 0 && openCount === 0;
+
     return {
       currentDay: Math.min(currentDay, obj.durationDays),
       totalDays: obj.durationDays,
+      plannedDays: completedSessions.length + openCount,
       daysCompleted: completedSessions.length,
+      daysCaughtUp: completedSessions.filter(CatchUp.isCaughtUp).length,
       daysMissed: missedCount,
       daysRemaining: Math.max(0, obj.durationDays - currentDay),
       endDate,
       isActive: currentDay >= 1 && currentDay <= obj.durationDays,
+      isFinished: isSuccess || todayStr > endDate,
+      isSuccess,
       completionRate: scheduledCount > 0
         ? Math.min(100, Math.round((completedSessions.length / scheduledCount) * 100))
         : 0
@@ -269,9 +311,15 @@ const Store = (() => {
   }
 
   function getTodaySession(objectiveId) {
-    const t = today();
+    return getSessionForDate(objectiveId, today());
+  }
+
+  /**
+   * Retourne la session qui compte pour un jour donné (YYYY-MM-DD)
+   */
+  function getSessionForDate(objectiveId, date) {
     return loadAll().sessions.find(
-      s => s.objectiveId === objectiveId && s.date === t
+      s => s.objectiveId === objectiveId && s.date === date
     ) || null;
   }
 
@@ -377,13 +425,14 @@ const Store = (() => {
 
   /**
    * Calcule le streak actuel pour un objectif
+   * (un jour rattrapé après la nuit ne répare pas le streak, voir CatchUp.isOnTime)
    */
   function getStreak(objectiveId) {
     const obj = getObjective(objectiveId);
     if (!obj) return { current: 0, best: 0 };
 
     const sessions = getSessionsForObjective(objectiveId)
-      .filter(s => s.completed)
+      .filter(CatchUp.isOnTime)
       .map(s => s.date)
       .sort()
       .reverse();
@@ -925,6 +974,8 @@ const Store = (() => {
     getActiveObjectives,
     isChallengeExpired,
     getChallengeEndDate,
+    getFinishedChallenges,
+    getMissedDays,
     getChallengeInfo,
     getObjective,
     saveObjective,
@@ -935,6 +986,7 @@ const Store = (() => {
     getSessions,
     getSessionsForObjective,
     getTodaySession,
+    getSessionForDate,
     saveSession,
     getRecentSessions,
     getStreak,

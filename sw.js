@@ -3,19 +3,22 @@
  * Cache les fichiers statiques pour le mode hors-ligne
  */
 
-const CACHE_NAME = 'kountz-v26';
+const CACHE_NAME = 'kountz-v27';
 let notificationTimeout = null;
 let reminderTimeouts = [];
 const ASSETS = [
   './',
   './index.html',
   './css/style.css',
+  './js/catchup.js',
   './js/store.js',
   './js/objectives.js',
+  './js/session-day.js',
   './js/counters.js',
   './js/timer.js',
   './js/stats.js',
   './js/voice.js',
+  './js/catchup-ui.js',
   './js/ui.js',
   './js/app.js',
   './manifest.json',
@@ -27,7 +30,8 @@ const ASSETS = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(ASSETS);
+      // « reload » : ignore le cache du navigateur, pour que tous les fichiers soient de la même version
+      return cache.addAll(ASSETS.map((url) => new Request(url, { cache: 'reload' })));
     })
   );
   // Active immédiatement sans attendre
@@ -154,7 +158,8 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
 
   event.respondWith(
-    caches.match(event.request).then((cached) => {
+    // Uniquement le cache de cette version : jamais un fichier d'une ancienne
+    caches.open(CACHE_NAME).then((cache) => cache.match(event.request)).then((cached) => {
       if (cached) {
         // Retourne le cache, mais met à jour en arrière-plan
         const fetchPromise = fetch(event.request).then((response) => {

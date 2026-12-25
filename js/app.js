@@ -3,7 +3,7 @@
  * Gère la navigation (SPA), les événements et la logique principale
  */
 
-const APP_VERSION = '2.9';
+const APP_VERSION = '2.10';
 const PUSH_SERVER = 'https://kountz-push.swanny-l.workers.dev';
 const VAPID_PUBLIC_KEY = 'BLAl55h_79ERizIMq14zWxhuZCu3Iw3hyISKGkX9sWeSU7uSzWAJ40qNFFgXyIsiOnIv7xZfy0d53LkdDZJQJTQ';
 
@@ -159,6 +159,9 @@ const App = (() => {
       stopRoutine();
     }
 
+    // Le jour visé (rattrapage) ne vaut que tant qu'on reste sur la séance
+    SessionDay.clearUnless(view === 'session' ? param : null);
+
     currentView = view;
     currentParam = param;
 
@@ -190,6 +193,9 @@ const App = (() => {
       case 'session':
         activeObjectiveId = param;
         UI.renderSession(param);
+        break;
+      case 'catchUp':
+        CatchUpUI.renderCatchUp(param);
         break;
       case 'newCounter':
         UI.renderCounterForm();
@@ -284,10 +290,31 @@ const App = (() => {
   // --- Actions session ---
 
   /**
+   * Ouvre la séance pour un jour choisi (aujourd'hui, hier ou un jour manqué)
+   */
+  function chooseSessionDay(objectiveId, date) {
+    stopTimedExercise();
+    stopRoutine();
+    SessionDay.pick(objectiveId, date);
+    // Déjà sur la séance : on réaffiche sans empiler l'historique
+    if (currentView === 'session' && currentParam === objectiveId) {
+      refreshCurrentView();
+    } else {
+      navigate('session', objectiveId);
+    }
+  }
+
+  /**
    * Valide la série en cours
    */
   function completeCurrentSet() {
     if (!activeObjectiveId) return;
+
+    // Écran resté ouvert alors que le jour a changé : on le réaffiche avant d'enregistrer
+    if (SessionDay.isStale(activeObjectiveId)) {
+      UI.renderSession(activeObjectiveId);
+      return;
+    }
 
     // Arrête le timer de pause s'il tourne (l'utilisateur n'a pas attendu)
     if (Timer.isRunning()) {
@@ -295,7 +322,7 @@ const App = (() => {
       UI.updateTimerDisplay(null);
     }
 
-    const session = Store.getTodaySession(activeObjectiveId);
+    const session = SessionDay.getSession(activeObjectiveId);
     if (!session) return;
 
     const nextIdx = Objectives.getNextSetIndex(session);
@@ -305,11 +332,11 @@ const App = (() => {
     const input = document.getElementById('setActual');
     const actual = input ? parseInt(input.value) : session.sets[nextIdx].planned;
 
-    Objectives.completeSet(session.id, nextIdx, actual);
+    SessionDay.recordSet(activeObjectiveId, nextIdx, actual);
 
     // Lance le timer de pause si pas la dernière série
     const obj = Store.getObjective(activeObjectiveId);
-    const updatedSession = Store.getTodaySession(activeObjectiveId);
+    const updatedSession = SessionDay.getSession(activeObjectiveId);
     const newNextIdx = Objectives.getNextSetIndex(updatedSession);
 
     if (newNextIdx !== -1 && obj) {
@@ -560,6 +587,12 @@ const App = (() => {
    * Démarre une série d'exercice minuté
    */
   function startTimedSet(objectiveId) {
+    // Écran resté ouvert alors que le jour a changé : on le réaffiche avant d'enregistrer
+    if (SessionDay.isStale(objectiveId)) {
+      UI.renderSession(objectiveId);
+      return;
+    }
+
     // Arrête le timer de pause s'il tourne encore
     if (Timer.isRunning()) {
       Timer.stop();
@@ -569,7 +602,7 @@ const App = (() => {
     const obj = Store.getObjective(objectiveId);
     if (!obj) return;
 
-    const session = Store.getTodaySession(objectiveId);
+    const session = SessionDay.getSession(objectiveId);
     if (!session) return;
 
     const nextIdx = Objectives.getNextSetIndex(session);
@@ -713,11 +746,11 @@ const App = (() => {
 
     if (timedObjectiveId) {
       // Marque la série comme faite avec 0 reps
-      const session = Store.getTodaySession(timedObjectiveId);
+      const session = SessionDay.getSession(timedObjectiveId);
       if (session) {
         const nextIdx = Objectives.getNextSetIndex(session);
         if (nextIdx !== -1) {
-          Objectives.completeSet(session.id, nextIdx, 0);
+          SessionDay.recordSet(timedObjectiveId, nextIdx, 0);
         }
       }
     }
@@ -735,14 +768,14 @@ const App = (() => {
     const savedTimedState = timedState;
     stopTimedExercise();
 
-    const session = Store.getTodaySession(objectiveId);
+    const session = SessionDay.getSession(objectiveId);
     if (!session) return;
 
     const setIndex = savedTimedState ? savedTimedState.setIndex : Objectives.getNextSetIndex(session);
     const reps = savedTimedState ? savedTimedState.rep : 0;
 
     // Valide la série avec le nombre de reps effectuées
-    Objectives.completeSet(session.id, setIndex, reps);
+    SessionDay.recordSet(objectiveId, setIndex, reps);
 
     // Vibration de confirmation
     if ('vibrate' in navigator) {
@@ -751,7 +784,7 @@ const App = (() => {
 
     // Lance le timer de pause si pas la dernière série
     const obj = Store.getObjective(objectiveId);
-    const updatedSession = Store.getTodaySession(objectiveId);
+    const updatedSession = SessionDay.getSession(objectiveId);
     const newNextIdx = Objectives.getNextSetIndex(updatedSession);
 
     if (newNextIdx !== -1 && obj) {
@@ -851,6 +884,12 @@ const App = (() => {
    * Démarre une séance de routine (la prochaine séance non faite du jour)
    */
   function startRoutineSet(objectiveId) {
+    // Écran resté ouvert alors que le jour a changé : on le réaffiche avant d'enregistrer
+    if (SessionDay.isStale(objectiveId)) {
+      UI.renderSession(objectiveId);
+      return;
+    }
+
     // Arrête le timer de pause s'il tourne encore
     if (Timer.isRunning()) {
       Timer.stop();
@@ -860,7 +899,7 @@ const App = (() => {
     const obj = Store.getObjective(objectiveId);
     if (!obj) return;
 
-    const session = Store.getTodaySession(objectiveId);
+    const session = SessionDay.getSession(objectiveId);
     if (!session) return;
 
     const nextIdx = Objectives.getNextSetIndex(session);
@@ -1027,11 +1066,11 @@ const App = (() => {
     stopRoutine();
 
     if (routineObjectiveId) {
-      const session = Store.getTodaySession(routineObjectiveId);
+      const session = SessionDay.getSession(routineObjectiveId);
       if (session) {
         const nextIdx = Objectives.getNextSetIndex(session);
         if (nextIdx !== -1) {
-          Objectives.completeSet(session.id, nextIdx, 0);
+          SessionDay.recordSet(routineObjectiveId, nextIdx, 0);
         }
       }
       UI.renderRoutineSession(routineObjectiveId);
@@ -1045,11 +1084,11 @@ const App = (() => {
     const savedState = routineState;
     stopRoutine();
 
-    const session = Store.getTodaySession(objectiveId);
+    const session = SessionDay.getSession(objectiveId);
     if (!session) return;
 
     const setIndex = savedState ? savedState.setIndex : Objectives.getNextSetIndex(session);
-    Objectives.completeSet(session.id, setIndex, 1);
+    SessionDay.recordSet(objectiveId, setIndex, 1);
 
     if ('vibrate' in navigator) {
       navigator.vibrate([100, 50, 100]);
@@ -1057,7 +1096,7 @@ const App = (() => {
 
     // Lance le timer de pause si d'autres séances restent et qu'une pause est configurée
     const obj = Store.getObjective(objectiveId);
-    const updatedSession = Store.getTodaySession(objectiveId);
+    const updatedSession = SessionDay.getSession(objectiveId);
     const newNextIdx = Objectives.getNextSetIndex(updatedSession);
 
     if (newNextIdx !== -1 && obj && obj.restMinutes > 0) {
@@ -1394,6 +1433,11 @@ const App = (() => {
     const baseUrl = window.location.origin + window.location.pathname.replace(/\/+$/, '/');
     const bustUrl = baseUrl + '?_=' + Date.now();
 
+    // Rafraîchit d'abord le cache du navigateur, pour ne pas mélanger anciens et nouveaux fichiers
+    const files = [baseUrl, ...Array.from(document.querySelectorAll('script[src], link[rel="stylesheet"]'))
+      .map(el => el.src || el.href)];
+    await Promise.all(files.map(f => fetch(f, { cache: 'reload' }).catch(() => {})));
+
     try {
       // 1. Désinscrit tous les SW
       if ('serviceWorker' in navigator) {
@@ -1441,6 +1485,7 @@ const App = (() => {
     saveObjective,
     deleteObjective,
     updatePreview,
+    chooseSessionDay,
     completeCurrentSet,
     adjustSet,
     onSetInputChange,
@@ -1476,5 +1521,21 @@ const App = (() => {
   };
 })();
 
+/**
+ * Démarre l'application. Si une mise à jour n'est arrivée qu'en partie (ancien index.html avec
+ * les nouveaux scripts), recharge tout une fois au lieu d'afficher une page vide.
+ */
+function startApp() {
+  const complete = typeof CatchUp !== 'undefined' && typeof SessionDay !== 'undefined' &&
+    typeof CatchUpUI !== 'undefined' && !!Store.getMissedDays && !!Objectives.getOrCreateSession;
+  if (!complete && navigator.onLine && !sessionStorage.getItem('kountz_repair')) {
+    sessionStorage.setItem('kountz_repair', '1');
+    App.forceUpdate();
+    return;
+  }
+  if (complete) sessionStorage.removeItem('kountz_repair');
+  App.init();
+}
+
 // Démarre l'application quand le DOM est prêt
-document.addEventListener('DOMContentLoaded', App.init);
+document.addEventListener('DOMContentLoaded', startApp);

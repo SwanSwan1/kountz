@@ -817,6 +817,10 @@ select.input {
   background: var(--success);
 }
 
+.bar-caughtup {
+  background: var(--primary);
+}
+
 .bar-partial {
   background: var(--warning);
 }
@@ -922,6 +926,11 @@ select.input {
 
 .cal-complete {
   background: var(--success);
+  color: white;
+}
+
+.cal-caughtup {
+  background: var(--primary);
   color: white;
 }
 
@@ -1332,6 +1341,158 @@ select.input {
 .routine-plan-detail {
   font-size: 0.85rem;
   white-space: nowrap;
+}
+
+/* --- Rattrapage --- */
+.btn-touch {
+  min-height: 48px;
+}
+
+.btn-icon-touch {
+  width: 44px;
+  height: 44px;
+}
+
+.catchup-panel,
+.catchup-result {
+  background: var(--bg-card);
+  border-radius: var(--radius);
+  padding: 24px 16px;
+  margin-bottom: 16px;
+  text-align: center;
+}
+
+.catchup-panel h2,
+.catchup-result h2 {
+  font-size: 1.25rem;
+  margin-bottom: 8px;
+  text-wrap: balance;
+}
+
+.challenge-stats-card .catchup-result {
+  padding: 8px 0;
+  margin-bottom: 0;
+}
+
+.catchup-panel p {
+  margin-bottom: 20px;
+}
+
+.catchup-choice {
+  flex-direction: column;
+  gap: 2px;
+  min-height: 64px;
+}
+
+.catchup-choice + .catchup-choice {
+  margin-top: 12px;
+}
+
+.catchup-choice small {
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+.catchup-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  background: var(--bg-surface);
+  border-radius: var(--radius);
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  font-size: 0.9rem;
+}
+
+.catchup-button {
+  margin-bottom: 12px;
+}
+
+.catchup-note {
+  text-align: center;
+  font-size: 0.8rem;
+  color: var(--primary-light);
+  margin: 4px 0 8px;
+}
+
+.catchup-title {
+  font-size: 1.1rem;
+  margin-bottom: 4px;
+}
+
+.catchup-days {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.catchup-day {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 52px;
+  padding: 12px 16px;
+  background: var(--bg-card);
+  color: var(--text);
+  border: 1px solid var(--text-dim);
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.catchup-day:active {
+  background: var(--bg-surface);
+}
+
+.catchup-day:focus-visible {
+  outline: 2px solid var(--primary-light);
+  outline-offset: 2px;
+}
+
+.catchup-finished summary {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  font-size: 1.1rem;
+  font-weight: 700;
+  cursor: pointer;
+  list-style: none;
+}
+
+.catchup-finished summary::-webkit-details-marker {
+  display: none;
+}
+
+.catchup-finished summary::before {
+  content: '\25B8';
+  margin-right: 6px;
+}
+
+.catchup-finished[open] summary::before {
+  content: '\25BE';
+}
+
+.catchup-history {
+  margin: 8px 0;
+}
+
+.cal-legend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.cal-legend span {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
 }
 
 /* --- Safe area (iPhone notch etc.) --- */

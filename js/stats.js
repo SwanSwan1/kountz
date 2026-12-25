@@ -32,7 +32,8 @@ const Stats = (() => {
         done,
         target,
         percent: target > 0 ? Math.round((done / target) * 100) : 0,
-        completed: session ? session.completed : false
+        completed: session ? session.completed : false,
+        caughtUp: CatchUp.isCaughtUp(session)
       });
     }
 
@@ -69,7 +70,7 @@ const Stats = (() => {
       let status = 'none'; // gris
       if (session) {
         if (session.completed) {
-          status = 'complete'; // vert
+          status = CatchUp.isCaughtUp(session) ? 'caughtup' : 'complete'; // violet ou vert
         } else if (session.totalDone > 0) {
           status = 'partial'; // orange
         }
