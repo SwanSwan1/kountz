@@ -22,10 +22,13 @@ const CatchUpUI = (() => {
   }
 
   /**
-   * Vrai pour la veille tant que la nuit n'est pas finie : ce n'est pas encore un rattrapage
+   * Vrai pour la veille tant que la nuit n'est pas finie, ou si sa séance a été faite à temps :
+   * ce n'est pas un rattrapage
    */
-  function isLastNight(dateStr) {
-    return isYesterday(dateStr) && CatchUp.isNight(new Date());
+  function isLastNight(objectiveId, dateStr) {
+    if (!isYesterday(dateStr)) return false;
+    const session = Store.getSessionForDate(objectiveId, dateStr);
+    return CatchUp.isNight(new Date()) || (!!session && CatchUp.isOnTime(session));
   }
 
   function days(n) {
@@ -43,9 +46,9 @@ const CatchUpUI = (() => {
   /**
    * Titre de fin de séance : celui du jour, ou celui du jour visé
    */
-  function doneTitle(dateStr, todayTitle) {
+  function doneTitle(objectiveId, dateStr, todayTitle) {
     if (dateStr === Store.today()) return todayTitle;
-    return isLastNight(dateStr) ? 'Séance d\'hier terminée !' : 'Jour rattrapé !';
+    return isLastNight(objectiveId, dateStr) ? 'Séance d\'hier terminée !' : 'Jour rattrapé !';
   }
 
   /**
@@ -130,7 +133,7 @@ const CatchUpUI = (() => {
       return bannerHtml(`Séance commencée ${dayPhrase(unfinished)} : ${done} sur ${sets.length}.`, button(unfinished, 'Reprendre'));
     }
 
-    const text = isLastNight(dateStr)
+    const text = isLastNight(objectiveId, dateStr)
       ? `Cette séance compte pour <strong>hier</strong>, ${longDate(dateStr)}.`
       : `<strong>Rattrapage</strong> : cette séance compte ${dayPhrase(dateStr)}.`;
     const expired = Store.isChallengeExpired(Store.getObjective(objectiveId));
@@ -174,6 +177,13 @@ const CatchUpUI = (() => {
    */
   function challengeResult(challenge) {
     if (!challenge || !challenge.isFinished) return '';
+    if (challenge.plannedDays === 0) {
+      return `
+        <div class="catchup-result">
+          <h2>Défi terminé</h2>
+          <p class="text-muted">Aucun jour d'exercice n'était prévu sur cette période.</p>
+        </div>`;
+    }
     if (challenge.isSuccess) {
       return `
         <div class="catchup-result">
@@ -234,6 +244,15 @@ const CatchUpUI = (() => {
   }
 
   /**
+   * État d'un défi terminé, en une ligne
+   */
+  function finishedStatus(challenge) {
+    if (challenge.plannedDays === 0) return '<div class="text-sm text-muted">Aucun jour d\'exercice prévu</div>';
+    if (challenge.isSuccess) return '<div class="text-sm text-success">Défi réussi !</div>';
+    return `<div class="text-sm text-warning">${days(challenge.daysMissed)} à rattraper</div>`;
+  }
+
+  /**
    * Section repliable de l'accueil : défis arrivés à leur terme, ouverte si récent
    */
   function finishedSection() {
@@ -251,9 +270,7 @@ const CatchUpUI = (() => {
         <div class="card" onclick="App.navigate('catchUp', '${obj.id}')">
           <div class="card-content">
             <div class="card-title">${UI.escHtml(obj.name)}</div>
-            <div class="text-sm ${challenge.isSuccess ? 'text-success' : 'text-warning'}">
-              ${challenge.isSuccess ? 'Défi réussi !' : `${days(challenge.daysMissed)} à rattraper`}
-            </div>
+            ${finishedStatus(challenge)}
           </div>
           <div class="card-arrow">
             <svg width="20" height="20" viewBox="0 0 20 20" fill="none">

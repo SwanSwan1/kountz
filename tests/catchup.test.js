@@ -22,7 +22,7 @@ const readV29 = f => {
   return v29Files.get(f);
 };
 
-function load(data, { read = readNow, files = ['catchup', 'store', 'objectives', 'session-day', 'stats'] } = {}) {
+function load(data, { read = readNow, files = ['catchup', 'store', 'objectives', 'session-day', 'stats', 'catchup-ui'] } = {}) {
   const clock = { now: 0 };
   class FakeDate extends Date {
     constructor(...args) { if (args.length) super(...args); else super(clock.now); }
@@ -32,6 +32,7 @@ function load(data, { read = readNow, files = ['catchup', 'store', 'objectives',
   if (data) storage.set('kountz_data', JSON.stringify(data));
   const context = vm.createContext({
     Date: FakeDate, console,
+    UI: { escHtml: String },
     localStorage: {
       getItem: k => (storage.has(k) ? storage.get(k) : null),
       setItem: (k, v) => storage.set(k, String(v)),
@@ -39,7 +40,7 @@ function load(data, { read = readNow, files = ['catchup', 'store', 'objectives',
     }
   });
   const code = files.map(f => read(`js/${f}.js`)).join('\n');
-  const names = files.includes('catchup') ? 'CatchUp, Store, Objectives, SessionDay, Stats' : 'Store, Objectives, Stats';
+  const names = files.includes('catchup') ? 'CatchUp, Store, Objectives, SessionDay, Stats, CatchUpUI' : 'Store, Objectives, Stats';
   const api = vm.runInContext(`${code}\n;({ ${names} })`, context);
   // at('2026-12-24T20:00') : heure locale de Paris
   api.at = iso => { clock.now = new Date(iso).getTime(); };
@@ -242,6 +243,102 @@ test('jours de repos : on peut rattraper lundi le mardi, jour de repos', () => {
   const c = k.Store.getChallengeInfo('o1');
   assert.deepEqual([c.daysMissed, c.daysCaughtUp, c.isSuccess], [0, 1, true]);
   assert.equal(k.Store.getStreak('o1').current, 2);
+});
+
+test('m1 : séance entamée un jour de repos, continuée pour la veille jusqu\'à 4 h', () => {
+  const timed = { type: 'timed', setsPerDay: 3, repsPerSet: 5 };
+  // Mardi 22 décembre 2026 : repos
+  const k = load(seed(objective('2026-12-21', 14, { ...MWF, ...timed }), [oldSession('2026-12-21')]));
+  k.at('2026-12-22T23:50');
+  assert.equal(doSet(k).date, '2026-12-22');
+  k.at('2026-12-23T00:05');
+  assert.equal(k.SessionDay.isStale('o1'), false);
+  k.SessionDay.clearUnless(null); // même après avoir quitté l'écran
+  assert.equal(doSet(k).date, '2026-12-22');
+  assert.deepEqual(plain(k.Store.getMissedDays('o1')), []);
+  k.at('2026-12-23T04:00');
+  assert.equal(k.SessionDay.resolve('o1').date, '2026-12-23');
+  assert.deepEqual(plain(k.Store.getMissedDays('o1')), []);
+  assert.equal(k.CatchUpUI.dayBanner('o1', '2026-12-23'), ''); // un repos n'est pas proposé à la reprise
+});
+
+test('m1 : repos sans séance, ou séance de repos terminée : pas de retour à la veille', () => {
+  for (const sessions of [[], [oldSession('2026-12-22')], [oldSession('2026-12-22', false)]]) {
+    const k = load(seed(objective('2026-12-22', 14, MWF), sessions));
+    k.at('2026-12-23T00:05');
+    assert.deepEqual(plain(k.SessionDay.resolve('o1')), { status: 'ready', date: '2026-12-23' });
+  }
+});
+
+test('m2 : exercice lancé à 3 h 55 et fini à 4 h 03 : gardé pour la veille, streak compris', () => {
+  const k = load(seed(objective('2026-12-23', 10, { type: 'routine', setsPerDay: 1, segments: [] }), [oldSession('2026-12-23')]));
+  k.at('2026-12-25T03:55');
+  k.SessionDay.pick('o1', '2026-12-24');
+  k.SessionDay.resolve('o1');
+  k.SessionDay.markStart('o1');
+  k.at('2026-12-25T04:03');
+  const s = k.SessionDay.recordSet('o1', 0, 1);
+  assert.deepEqual(plain(s.sets[0]), {
+    planned: 1, actual: 1, completedAt: '04:03', completedOn: '2026-12-25', startedAt: '2026-12-25T03:55'
+  });
+  assert.equal(s.date, '2026-12-24');
+  assert.equal(k.CatchUp.isCaughtUp(s), false);
+  assert.deepEqual(plain(k.Store.getStreak('o1')), { current: 2, best: 2 });
+  assert.equal(k.SessionDay.resolve('o1').date, '2026-12-24'); // écran « terminé »
+  assert.equal(k.CatchUpUI.doneTitle('o1', '2026-12-24', ''), 'Séance d\'hier terminée !');
+  assert.doesNotMatch(k.CatchUpUI.dayBanner('o1', '2026-12-24'), /Rattrapage/);
+  assert.equal(k.SessionDay.resolve('o1').date, '2026-12-25');
+});
+
+test('m2 : lancé après 4 h, le rattrapage reste un rattrapage ; l\'heure notée ne sert qu\'une fois', () => {
+  const k = load(seed(objective('2026-12-24', 10, { type: 'timed', setsPerDay: 2, repsPerSet: 5 })));
+  k.at('2026-12-25T03:55');
+  k.SessionDay.pick('o1', '2026-12-24');
+  k.SessionDay.markStart('o1');
+  k.at('2026-12-25T04:03');
+  k.SessionDay.recordSet('o1', 0, 5);
+  assert.equal(k.SessionDay.resolve('o1').date, '2026-12-25'); // passé 4 h, la suite est pour aujourd'hui
+  k.SessionDay.pick('o1', '2026-12-24');
+  k.SessionDay.markStart('o1');
+  k.at('2026-12-25T04:10');
+  const s = k.SessionDay.recordSet('o1', 1, 5);
+  assert.equal('startedAt' in s.sets[1], false);
+  assert.equal(k.CatchUp.isCaughtUp(s), true);
+});
+
+test('m3 : défi sans aucun jour d\'exercice : ni échec, ni rattrapage proposé', () => {
+  // Samedi 19 et dimanche 20 décembre 2026, exercice en semaine
+  const k = load(seed(objective('2026-12-19', 2, { activeDays: [1, 2, 3, 4, 5] })));
+  k.at('2026-12-22T20:00');
+  const c = k.Store.getChallengeInfo('o1');
+  assert.deepEqual([c.plannedDays, c.daysMissed, c.isSuccess], [0, 0, false]);
+  const html = k.CatchUpUI.challengeResult(c) + k.CatchUpUI.finishedSection() + k.CatchUpUI.catchUpButton('o1', true);
+  assert.match(html, /Aucun jour d'exercice/);
+  assert.doesNotMatch(html, /[Rr]attrap|réussi/);
+});
+
+test('aucune séance enregistrée ne change de jour ni de contenu', () => {
+  // Séances telles que les écrit la 2.10 : normales, de nuit, rattrapées, entamées
+  const withSet = (date, extra) => {
+    const s = oldSession(date);
+    Object.assign(s.sets[0], extra);
+    return s;
+  };
+  const sessions = [oldSession('2026-12-14'), withSet('2026-12-15', { completedAt: '03:59', completedOn: '2026-12-16' }),
+    withSet('2026-12-16', { completedAt: '04:03', completedOn: '2026-12-17' }),
+    withSet('2026-12-17', { completedAt: '01:00', completedOn: '2026-12-20' }), oldSession('2026-12-18', false)];
+  const data = seed(objective('2026-12-14', 10), sessions);
+  const k = load(data);
+  k.at('2026-12-19T03:55');
+  k.SessionDay.resolve('o1');
+  k.Store.getChallengeInfo('o1');
+  k.Store.getStreak('o1');
+  assert.deepEqual(k.raw(), data);
+  assert.deepEqual(sessions.map(s => k.CatchUp.isCaughtUp(s)), [false, false, true, true, false]);
+  k.SessionDay.pick('o1', '2026-12-18');
+  doSet(k);
+  assert.deepEqual(k.raw().sessions.slice(0, 4), sessions.slice(0, 4));
+  assert.deepEqual(k.raw().sessions.map(s => s.date), sessions.map(s => s.date));
 });
 
 test('sans rattrapage : manqués, taux, streak et calendrier identiques à la 2.9', t => {

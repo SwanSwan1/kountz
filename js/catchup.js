@@ -4,6 +4,8 @@
  * Une session garde dans `date` le jour POUR lequel elle compte. Quand une série est faite
  * un autre jour, on ajoute `completedOn` (vrai jour, YYYY-MM-DD) sur cette série. Les
  * anciennes sessions n'ont pas ce champ : elles sont considérées comme faites le jour même.
+ * `startedAt` (YYYY-MM-DDTHH:MM) n'existe que sur une série lancée avant l'heure limite et
+ * finie après : c'est alors le lancement qui compte.
  */
 
 const CatchUp = (() => {
@@ -31,13 +33,19 @@ const CatchUp = (() => {
   }
 
   /**
+   * Vrai si un instant (YYYY-MM-DDTHH:MM) appartient encore au jour donné, nuit comprise
+   */
+  function belongsToDay(dateStr, stamp) {
+    return stamp < `${addDays(dateStr, 1)}T${String(NIGHT_CUTOFF_HOUR).padStart(2, '0')}:00`;
+  }
+
+  /**
    * Vrai si la séance est terminée le jour même, ou dans la nuit qui suit
    */
   function isOnTime(session) {
     if (!session.completed) return false;
-    const nextDay = addDays(session.date, 1);
     return (session.sets || []).every(s => !s.completedOn ||
-      (s.completedOn === nextDay && parseInt(s.completedAt, 10) < NIGHT_CUTOFF_HOUR));
+      belongsToDay(session.date, s.startedAt || `${s.completedOn}T${s.completedAt}`));
   }
 
   /**
@@ -54,5 +62,5 @@ const CatchUp = (() => {
     return !!session && !session.completed && (session.sets || []).some(s => s.completedOn);
   }
 
-  return { NIGHT_CUTOFF_HOUR, addDays, isNight, hasStarted, isOnTime, isCaughtUp, isUnfinished };
+  return { NIGHT_CUTOFF_HOUR, addDays, isNight, hasStarted, belongsToDay, isOnTime, isCaughtUp, isUnfinished };
 })();

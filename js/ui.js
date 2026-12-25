@@ -491,7 +491,7 @@ ${renderActiveDaysField(obj ? obj.activeDays : (typeof preset !== 'undefined' &&
       html += `
         <div class="session-complete">
           <div class="complete-icon">&#10003;</div>
-          <h2>${CatchUpUI.doneTitle(day, 'Objectif terminé !')}</h2>
+          <h2>${CatchUpUI.doneTitle(objectiveId, day, 'Objectif terminé !')}</h2>
           <p>${totalDone} ${escHtml(obj.name).toLowerCase()} ${CatchUpUI.dayPhrase(day)}</p>
         </div>
       `;
@@ -1424,7 +1424,7 @@ ${renderActiveDaysField(obj ? obj.activeDays : (typeof preset !== 'undefined' &&
       html += `
         <div class="session-complete">
           <div class="complete-icon">&#10003;</div>
-          <h2>${CatchUpUI.doneTitle(day, 'Objectif du jour terminé !')}</h2>
+          <h2>${CatchUpUI.doneTitle(objectiveId, day, 'Objectif du jour terminé !')}</h2>
           <p>${setsDone} séries de ${escHtml(obj.name).toLowerCase()} ${CatchUpUI.dayPhrase(day)}</p>
         </div>
       `;
@@ -1756,7 +1756,7 @@ ${renderActiveDaysField(obj ? obj.activeDays : (typeof preset !== 'undefined' &&
       html += `
         <div class="session-complete">
           <div class="complete-icon">&#10003;</div>
-          <h2>${CatchUpUI.doneTitle(day, 'Routine du jour terminée !')}</h2>
+          <h2>${CatchUpUI.doneTitle(objectiveId, day, 'Routine du jour terminée !')}</h2>
           <p>${setsDone} séance${setsDone > 1 ? 's' : ''} de ${escHtml(obj.name).toLowerCase()} ${CatchUpUI.dayPhrase(day)}</p>
         </div>
       `;

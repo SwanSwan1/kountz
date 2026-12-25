@@ -23,12 +23,15 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+      # Ne publie que les fichiers du site ; échoue s'il en manque un (l'ancienne version reste en ligne)
+      - name: Build site folder
+        run: node scripts/build-site.js _site
       - name: Setup Pages
         uses: actions/configure-pages@v6
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v5
         with:
-          path: '.'
+          path: '_site'
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5

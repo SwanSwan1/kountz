@@ -4,12 +4,13 @@
  * - par défaut, aujourd'hui ;
  * - avant 4 h, si la séance de la veille est entamée, on la continue ; si elle est
  *   manquée sans être entamée, on demande ;
+ * - un exercice lancé compte pour le jour affiché à son départ, même fini après 4 h ;
  * - un jour choisi (hier ou un jour manqué) s'oublie dès que sa séance est terminée,
  *   et au plus tard à 4 h du matin.
  */
 
 const SessionDay = (() => {
-  // { objectiveId, date, pickedOn, pickedAtNight, showDone } ; en mémoire seulement
+  // { objectiveId, date, pickedOn, pickedAtNight, showDone, startedAt } ; en mémoire seulement
   let target = null;
 
   function targetFor(objectiveId) {
@@ -25,7 +26,8 @@ const SessionDay = (() => {
       date,
       pickedOn: Store.today(),
       pickedAtNight: CatchUp.isNight(new Date()),
-      showDone: false
+      showDone: false,
+      startedAt: null
     };
   }
 
@@ -63,11 +65,15 @@ const SessionDay = (() => {
     const expired = Store.isChallengeExpired(Store.getObjective(objectiveId));
     const todayStarted = CatchUp.hasStarted(Store.getSessionForDate(objectiveId, today));
     const yesterday = CatchUp.addDays(today, -1);
-    if (night && !todayStarted && Store.getMissedDays(objectiveId).includes(yesterday)) {
-      if (CatchUp.hasStarted(Store.getSessionForDate(objectiveId, yesterday))) {
+    if (night && !todayStarted) {
+      // Séance entamée la veille, jour de repos compris : elle continue
+      const lastSession = Store.getSessionForDate(objectiveId, yesterday);
+      if (CatchUp.hasStarted(lastSession) && !lastSession.completed) {
         return { status: 'ready', date: yesterday };
       }
-      if (!expired) return { status: 'choice', date: null };
+      if (!expired && Store.getMissedDays(objectiveId).includes(yesterday)) {
+        return { status: 'choice', date: null };
+      }
     }
     return expired ? { status: 'finished', date: null } : { status: 'ready', date: today };
   }
@@ -82,6 +88,7 @@ const SessionDay = (() => {
     else if (!current || current.date !== decision.date) pick(objectiveId, decision.date);
     // L'écran « terminé » d'un jour rattrapé ne s'affiche qu'une fois
     else current.showDone = false;
+    if (target) target.startedAt = null;
     return decision;
   }
 
@@ -105,17 +112,28 @@ const SessionDay = (() => {
   }
 
   /**
+   * Note l'heure de lancement d'un exercice guidé
+   */
+  function markStart(objectiveId) {
+    const current = targetFor(objectiveId);
+    if (!current) return;
+    const now = new Date();
+    current.startedAt = `${Store.toDateStr(now)}T${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  }
+
+  /**
    * Enregistre une série pour le jour visé
    */
   function recordSet(objectiveId, setIndex, count) {
     const session = getSession(objectiveId);
     if (!session) return null;
     if (!session.id) Store.saveSession(session);
-    const saved = Objectives.completeSet(session.id, setIndex, count);
     const current = targetFor(objectiveId);
+    const saved = Objectives.completeSet(session.id, setIndex, count, current ? current.startedAt : null);
+    if (current) current.startedAt = null;
     if (current && saved && saved.completed) current.showDone = true;
     return saved;
   }
 
-  return { pick, clearUnless, resolve, isStale, getSession, recordSet };
+  return { pick, clearUnless, resolve, isStale, getSession, markStart, recordSet };
 })();

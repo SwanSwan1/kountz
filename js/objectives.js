@@ -461,8 +461,9 @@ const Objectives = (() => {
    * @param {string} sessionId - ID de la session
    * @param {number} setIndex - Index de la série
    * @param {number|null} actualCount - Nombre réel (null = utilise le planifié)
+   * @param {string|null} startedAt - Lancement de l'exercice (YYYY-MM-DDTHH:MM), si connu
    */
-  function completeSet(sessionId, setIndex, actualCount) {
+  function completeSet(sessionId, setIndex, actualCount, startedAt = null) {
     const data = Store.getSessions();
     const session = data.find(s => s.id === sessionId);
     if (!session || setIndex >= session.sets.length) return null;
@@ -477,7 +478,14 @@ const Objectives = (() => {
       String(now.getMinutes()).padStart(2, '0');
     // Faite un autre jour que celui de la session : on garde la vraie date
     const realDay = Store.toDateStr(now);
-    if (realDay !== session.date) set.completedOn = realDay;
+    if (realDay !== session.date) {
+      set.completedOn = realDay;
+      // Lancée dans la nuit et finie après l'heure limite : le lancement fait foi
+      if (startedAt && CatchUp.belongsToDay(session.date, startedAt) &&
+          !CatchUp.belongsToDay(session.date, `${realDay}T${set.completedAt}`)) {
+        set.startedAt = startedAt;
+      }
+    }
 
     // Recalcule le total
     session.totalDone = session.sets.reduce(
